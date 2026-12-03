@@ -56,6 +56,27 @@ func (h AdminAreaHandlerStruct) CreateAdminAreaHandler(c *fiber.Ctx) error {
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Create Area", area)
 }
 
+func (h AdminAreaHandlerStruct) ResolveAdminAreaHandler(c *fiber.Ctx) error {
+	request := ResolveAdminAreaRequest{}
+	if err := c.BodyParser(&request); err != nil {
+		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
+	}
+
+	request.NameCity = strings.TrimSpace(request.NameCity)
+	request.NameSubdistrict = strings.TrimSpace(request.NameSubdistrict)
+	request.NameVillage = strings.TrimSpace(request.NameVillage)
+	if err := validation.ValidationRequest(&request); err != nil {
+		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(err, ", "), nil)
+	}
+
+	area, err := h.service.ResolveAdminAreaService(request)
+	if err != nil {
+		return helpers.ResponseUtils(c, fiber.StatusInternalServerError, false, err.Error(), nil)
+	}
+
+	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Area resolved", area)
+}
+
 func (h AdminAreaHandlerStruct) UpdateAdminAreaHandler(c *fiber.Ctx) error {
 
 	request := &UpdateAdminAreaRequest{}

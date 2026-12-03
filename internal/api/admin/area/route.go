@@ -16,6 +16,7 @@ func AdminAreaRoute(app fiber.Router) {
 	app.Use(helpers.VerifyToken)
 	app.Get("/", handler.GetAllAdminAreaHandler)
 	app.Get("/:id", handler.GetByIdAdminAreaHandler)
+	app.Post("/resolve", handler.ResolveAdminAreaHandler)
 	app.Post("/", handler.CreateAdminAreaHandler)
 	app.Put("/:id", handler.UpdateAdminAreaHandler)
 	app.Delete("/:id", handler.DeleteAdminAreaHandler)

@@ -9,6 +9,7 @@ import (
 type AdminAreaServiceInterface interface {
 	GetAllAdminAreaService() ([]entities.Areas, error)
 	CreateAdminAreaService(request CreateAdminAreaRequest) (entities.Areas, error)
+	ResolveAdminAreaService(request ResolveAdminAreaRequest) (entities.Areas, error)
 	GetByIdAdminAreaService(request IdAdminAreaRequest) (entities.Areas, error)
 	UpdateAdminAreaService(request UpdateAdminAreaRequest) (entities.Areas, error)
 	DeleteAdminAreaService(request IdAdminAreaRequest) (entities.Areas, error)
@@ -55,6 +56,10 @@ func (s AdminAreaServiceStruct) CreateAdminAreaService(request CreateAdminAreaRe
 	}
 
 	return area, nil
+}
+
+func (s AdminAreaServiceStruct) ResolveAdminAreaService(request ResolveAdminAreaRequest) (entities.Areas, error) {
+	return s.repository.ResolveAdminAreaRepository(request)
 }
 
 func (s AdminAreaServiceStruct) UpdateAdminAreaService(request UpdateAdminAreaRequest) (entities.Areas, error) {
