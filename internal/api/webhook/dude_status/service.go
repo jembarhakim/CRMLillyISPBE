@@ -45,6 +45,7 @@ func (s *Service) ReceiveStatus(status DeviceStatus) error {
 	if status.DeviceName == "" || status.IPAddress == "" || status.Status == "" {
 		return ErrInvalidStatus
 	}
+	status.Status = normalizeStatus(status.Status)
 
 	if err := s.repository.Upsert(status); err != nil {
 		return err
@@ -157,4 +158,19 @@ func (s *Service) UpdateDeviceDetails(id string, details UpdateDeviceDetailsRequ
 		return device, gorm.ErrRecordNotFound
 	}
 	return device, err
+}
+
+func statusForPing(previousStatus string, alive bool) string {
+	if !alive {
+		return "down"
+	}
+
+	if strings.TrimSpace(previousStatus) == "" {
+		return "up"
+	}
+	previousStatus = normalizeStatus(previousStatus)
+	if previousStatus == "partially down" || previousStatus == "unknown" {
+		return previousStatus
+	}
+	return "up"
 }

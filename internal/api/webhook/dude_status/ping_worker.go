@@ -106,14 +106,10 @@ func (s *Service) checkDevice(device entities.DudeDeviceStatus) {
 		return
 	}
 
-	status := "down"
-	if alive {
-		status = "up"
-	}
 	if err := s.ReceiveStatus(DeviceStatus{
 		DeviceName: device.Name,
 		IPAddress:  ip.String(),
-		Status:     status,
+		Status:     statusForPing(device.Status, alive),
 	}); err != nil {
 		log.Printf("[dude-ping] failed to persist status for device %q (%s): %v", device.Name, ip, err)
 		s.recordPingResult(false, false)

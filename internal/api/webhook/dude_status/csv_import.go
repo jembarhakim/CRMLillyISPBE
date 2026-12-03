@@ -102,7 +102,7 @@ func parseDudeCSV(reader io.Reader) ([]parsedCSVRow, error) {
 
 		status := "unknown"
 		if hasFlag {
-			status = normalizeImportedStatus(csvField(record, flagColumn))
+			status = normalizeStatus(csvField(record, flagColumn))
 		}
 		row := parsedCSVRow{mapNames: mapNames}
 		for _, address := range parseAddresses(csvField(record, addressColumn)) {
@@ -181,13 +181,13 @@ func parseAddresses(value string) []string {
 	return addresses
 }
 
-func normalizeImportedStatus(value string) string {
+func normalizeStatus(value string) string {
 	switch strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(value)), " ")) {
 	case "up", "online", "ok":
 		return "up"
 	case "down", "offline":
 		return "down"
-	case "partially down", "partial down":
+	case "partially down", "partial down", "partially-down":
 		return "partially down"
 	default:
 		return "unknown"

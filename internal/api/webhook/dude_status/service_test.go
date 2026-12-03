@@ -111,6 +111,38 @@ func TestReceiveStatusPersistsAndBroadcastsTrimmedPayload(t *testing.T) {
 	}
 }
 
+func TestReceiveStatusNormalizesAllSupportedStatuses(t *testing.T) {
+	tests := []struct {
+		input string
+		want  string
+	}{
+		{input: " UP ", want: "up"},
+		{input: "DOWN", want: "down"},
+		{input: "Partially Down", want: "partially down"},
+		{input: "UNKNOWN", want: "unknown"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.want, func(t *testing.T) {
+			repository := &fakeStatusRepository{}
+			broadcaster := &fakeStatusBroadcaster{}
+			service := NewService(repository, broadcaster)
+
+			if err := service.ReceiveStatus(DeviceStatus{
+				DeviceName: "Router",
+				IPAddress:  "192.168.1.1",
+				Status:     test.input,
+			}); err != nil {
+				t.Fatalf("ReceiveStatus() error = %v", err)
+			}
+			if repository.status.Status != test.want || broadcaster.status.Status != test.want {
+				t.Fatalf("persisted/broadcast statuses = %q/%q, want %q",
+					repository.status.Status, broadcaster.status.Status, test.want)
+			}
+		})
+	}
+}
+
 func TestIsDownStatus(t *testing.T) {
 	for _, status := range []string{"down", "DOWN", " offline "} {
 		if !isDownStatus(status) {
@@ -121,6 +153,30 @@ func TestIsDownStatus(t *testing.T) {
 		if isDownStatus(status) {
 			t.Errorf("isDownStatus(%q) = true, want false", status)
 		}
+	}
+}
+
+func TestStatusForPingPreservesDetailedStatusesWhileReachable(t *testing.T) {
+	tests := []struct {
+		name           string
+		previousStatus string
+		alive          bool
+		want           string
+	}{
+		{name: "up remains up", previousStatus: "up", alive: true, want: "up"},
+		{name: "down recovers to up", previousStatus: "down", alive: true, want: "up"},
+		{name: "partial status is preserved", previousStatus: "partially down", alive: true, want: "partially down"},
+		{name: "unknown status is preserved", previousStatus: "unknown", alive: true, want: "unknown"},
+		{name: "unreachable device becomes down", previousStatus: "partially down", alive: false, want: "down"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := statusForPing(test.previousStatus, test.alive); got != test.want {
+				t.Errorf("statusForPing(%q, %t) = %q, want %q",
+					test.previousStatus, test.alive, got, test.want)
+			}
+		})
 	}
 }
 
