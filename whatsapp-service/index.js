@@ -1,9 +1,21 @@
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 
 const app = express();
 const PORT = process.env.WHATSAPP_SERVICE_PORT || 3002;
+
+class PlatformLocalAuth extends LocalAuth {
+    async logout() {
+        if (process.platform === 'win32') {
+            // Chromium still holds profile database files while whatsapp-web.js handles logout.
+            console.warn('[WA] Keeping the active Chromium profile after logout to avoid deleting locked files.');
+            return;
+        }
+        await super.logout();
+    }
+}
 
 // Middleware
 app.use(cors());
@@ -11,9 +23,10 @@ app.use(express.json());
 
 // Initialize WhatsApp client with proper session handling
 const client = new Client({
-    authStrategy: new LocalAuth({
-        dataPath: './whatsapp-session',
-        clientId: 'whatsapp-client'
+    authStrategy: new PlatformLocalAuth({
+        dataPath: path.join(__dirname, 'whatsapp-session'),
+        clientId: 'whatsapp-client',
+        rmMaxRetries: 20
     }),
     puppeteer: {
         headless: true,
@@ -31,6 +44,7 @@ const client = new Client({
 
 let isReady = false;
 let clientReady = false;
+let isAuthenticated = false;
 let qrCode = null;
 
 // Loading previous session
@@ -48,12 +62,15 @@ client.on('qr', (qr) => {
 
 // QR dibuang begitu sudah di-scan, supaya dashboard tidak menampilkan QR basi
 client.on('authenticated', () => {
+    if (isAuthenticated) return;
+    isAuthenticated = true;
     console.log('[WA] Authenticated.');
     qrCode = null;
 });
 
 // Authentication successful
 client.on('ready', () => {
+    if (clientReady) return;
     console.log('\n✅ [WA] Client is ready! WhatsApp connected successfully!');
     console.log('[WA] You can now send messages.\n');
     isReady = true;
@@ -64,9 +81,10 @@ client.on('ready', () => {
 // Authentication failed
 client.on('auth_failure', (msg) => {
     console.error('❌ [WA] Authentication failure:', msg);
-    console.log('[WA] You may need to delete the whatsapp-session folder and scan QR again.');
+    console.log('[WA] Check the dashboard for a new QR code to relink the account.');
     isReady = false;
     clientReady = false;
+    isAuthenticated = false;
     qrCode = null;
 });
 
@@ -76,7 +94,12 @@ client.on('disconnected', (reason) => {
     isReady = false;
     clientReady = false;
     qrCode = null;
-    console.log('[WA] The client disconnected. Restart the service after the browser has closed to reconnect safely.');
+    if (reason === 'LOGOUT') {
+        console.warn('[WA] WhatsApp logged out. A new QR code will be available in the dashboard to relink the account.');
+        return;
+    }
+    console.error('[WA] Unexpected disconnection. Exiting so the service manager can restart the client.');
+    setTimeout(() => process.exit(1), 1000);
 });
 
 client.on('message_ack', async (message, ack) => {
@@ -117,7 +140,8 @@ client.initialize().catch((error) => {
     isReady = false;
     clientReady = false;
     console.error('[WA] WhatsApp client initialization failed:', error);
-    console.error('[WA] Service is running, but sending is disabled until the browser initializes successfully.');
+    console.error('[WA] Exiting so the service manager can retry initialization.');
+    setTimeout(() => process.exit(1), 1000);
 });
 
 // Helper function to normalize phone number
@@ -241,15 +265,26 @@ app.get('/qr', (req, res) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
     console.log(`[WA Service] WhatsApp service running on port ${PORT}`);
     console.log(`[WA Service] Health check: http://localhost:${PORT}/health`);
     console.log(`[WA Service] Send message: POST http://localhost:${PORT}/send-message`);
 });
 
 // Graceful shutdown
-process.on('SIGINT', async () => {
-    console.log('\n[WA Service] Shutting down...');
-    await client.destroy();
-    process.exit(0);
-});
+let isShuttingDown = false;
+async function shutdown(signal) {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`\n[WA Service] Shutting down after ${signal}...`);
+    server.close();
+    try {
+        await client.destroy();
+    } catch (error) {
+        console.error('[WA Service] Failed to close the WhatsApp client cleanly:', error);
+        process.exitCode = 1;
+    }
+}
+
+process.once('SIGINT', () => void shutdown('SIGINT'));
+process.once('SIGTERM', () => void shutdown('SIGTERM'));

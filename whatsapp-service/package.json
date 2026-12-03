@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "dev": "node index.js"
+    "dev": "node index.js",
+    "service:install": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\install-windows-startup.ps1",
+    "service:uninstall": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\uninstall-windows-startup.ps1"
   },
   "dependencies": {
     "cors": "^2.8.5",

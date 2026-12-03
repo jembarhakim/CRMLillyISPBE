@@ -10,18 +10,29 @@ This service uses [whatsapp-web.js](https://wwebjs.dev/) to send WhatsApp messag
    npm install
    ```
 
-2. **Start the service:**
-   ```bash
-   npm start
+2. **On Windows, install and start the background service:**
+   ```powershell
+   npm run service:install
+   ```
+   This registers and starts a Windows Scheduled Task for the current Windows user. It starts the service at sign-in and retries if the Node process crashes. Service output is written to `whatsapp-service-output.log`; task lifecycle messages go to `whatsapp-service-task.log`.
+
+   To remove automatic startup:
+   ```powershell
+   npm run service:uninstall
    ```
 
+   The task starts when this Windows user signs in; it does not run before sign-in.
+   If port 3002 is already occupied by a manually started instance, the task waits for that process to exit rather than launching a duplicate.
+
 3. **Scan QR Code:**
-   - When you first run the service, it will display a QR code in the terminal
+   - Open the WhatsApp Notifications page in the dashboard to view the QR code
    - Open WhatsApp on your phone
    - Go to Settings → Linked Devices
    - Tap "Link a Device"
-   - Scan the QR code displayed in the terminal
+   - Scan the QR code displayed in the dashboard
    - The service will automatically connect and be ready to send messages
+
+   `npm start` remains available for foreground debugging. Do not run it at the same time as the scheduled task.
 
 4. **Environment Variables (optional):**
    ```bash
@@ -72,7 +83,7 @@ Returns whether the WhatsApp client is ready to send messages.
 
 ## Running as a Service
 
-### Using PM2 (recommended)
+### Using PM2
 ```bash
 pm2 start index.js --name whatsapp-service
 pm2 save
@@ -104,8 +115,8 @@ sudo systemctl start whatsapp-service
 
 ## Notes
 
-- The service stores authentication data in `./whatsapp-session` directory
-- After the first scan, you don't need to scan again unless you log out
+- The service stores authentication data in `whatsapp-session` beside `index.js`
+- After the first scan, you normally do not need to scan again. If WhatsApp logs out the linked device, scan the new QR code from the dashboard; a QR scan cannot be bypassed.
 - Phone numbers are automatically normalized (08xxx → 628xxx)
 - The service runs on port 3002 by default
 - When both status callback variables are set, sent/delivered acknowledgements are posted to the backend notification queue.
@@ -113,7 +124,7 @@ sudo systemctl start whatsapp-service
 ## Troubleshooting
 
 1. **QR Code not showing**: Make sure you have `qrcode-terminal` installed
-2. **Connection lost**: Restart the service, it will reconnect automatically
+2. **Connection lost**: Check the dashboard and `whatsapp-service.log`. The Windows task restarts the Node process after unexpected exits. If WhatsApp has logged out the linked device, scan the new QR code.
 3. **Message not sending**: Check if WhatsApp client is ready via `/health` endpoint
 
 
