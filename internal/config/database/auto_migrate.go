@@ -96,11 +96,9 @@ func AutoMigrate() {
 		&entities.NetwatchConfig{},
 		&entities.DudeDeviceStatus{},
 		&entities.TicketLog{},
-		&entities.DeviceStatusLog{},
 
 		// Router
 		&entities.RouterJob{},
-		&entities.NetworkRouterCredential{},
 
 		// Report
 		&entities.InstallationReportTechnician{},
@@ -116,16 +114,6 @@ func AutoMigrate() {
 		&entities.Transfers{},
 		&entities.ReportAssets{},
 		&entities.ReportCash{},
-
-		// Network topology (customer mapping & monitoring)
-		&entities.NetworkNode{},
-		&entities.OdpPort{},
-		&entities.NetworkLink{},
-		&entities.CustomerNetworkLink{},
-		&entities.NetworkCableRoute{},
-		&entities.PhysicalOpticalReading{},
-		&entities.LinkFlappingStatus{},
-		&entities.MassIncident{},
 	}
 
 	for _, model := range models {
@@ -148,17 +136,6 @@ func AutoMigrate() {
 		UpdateColumn("last_down_at", gorm.Expr("last_seen")).Error; err != nil {
 		log.Printf("Failed to backfill last-down timestamps for The Dude devices: %v", err)
 	}
-	if err := db.AutoMigrate(
-		&entities.NetworkNode{},
-		&entities.OdpPort{},
-		&entities.NetworkLink{},
-		&entities.CustomerNetworkLink{},
-		&entities.MassIncident{},
-		&entities.TroubleTicket{},
-	); err != nil {
-		log.Printf("Failed to migrate network topology tables: %v", err)
-	}
-
 	// Additive column migrations for existing tables.
 	if db.Migrator().HasTable(&entities.Item{}) {
 		if !db.Migrator().HasColumn(&entities.Item{}, "MinimumStock") {
@@ -166,17 +143,6 @@ func AutoMigrate() {
 				log.Printf("Failed to add minimum_stock column to items table: %v", err)
 			}
 		}
-	}
-
-	// Migrate ONT monitoring tables and columns
-	if err := db.AutoMigrate(&entities.OntStatus{}, &entities.OntStatusHistory{}); err != nil {
-		log.Printf("Failed to migrate ONT status tables: %v", err)
-	}
-	if !db.Migrator().HasColumn(&entities.Customer{}, "ont_serial_number") {
-		_ = db.Migrator().AddColumn(&entities.Customer{}, "ont_serial_number")
-	}
-	if !db.Migrator().HasColumn(&entities.NetworkDevice{}, "ont_serial_number") {
-		_ = db.Migrator().AddColumn(&entities.NetworkDevice{}, "ont_serial_number")
 	}
 
 	log.Println("Schema verification complete")

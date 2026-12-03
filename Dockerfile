@@ -1,15 +1,27 @@
-FROM golang:1.22 as build
-WORKDIR /app
+FROM golang:1.22-alpine AS build
+
+WORKDIR /src
+
 COPY go.mod go.sum ./
 RUN go mod download
-COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o myapp ./cmd/myapp/main.go
 
-FROM alpine:latest as production
-RUN apk --no-cache add ca-certificates
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/myapp ./cmd/myapp
+
+FROM alpine:3.22
+
+RUN apk --no-cache add ca-certificates \
+    && addgroup -S app \
+    && adduser -S -G app app \
+    && mkdir -p /app/uploads /app/public/uploads \
+    && chown -R app:app /app
+
 WORKDIR /app
-COPY --from=build /app/myapp .
-COPY --from=build /app/uploads ./uploads
-COPY --from=build /app/public ./public
-CMD ["./myapp"]
+COPY --from=build --chown=app:app /out/myapp ./myapp
+COPY --chown=app:app public/ ./public/
+
+USER app
+
 EXPOSE 3001
+CMD ["./myapp"]

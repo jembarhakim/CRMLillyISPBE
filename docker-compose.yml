@@ -1,10 +1,16 @@
-version: "3"
 services:
   app:
     build: .
-    image: itdev22/skripsi_be
+    image: ${DOCKERHUB_USERNAME:-itdev22}/skripsi_be:${IMAGE_TAG:-latest}
+    env_file:
+      - .env
     ports:
       - "3001:3001"
     restart: always
     volumes:
-      - /media/services/public_be:/app/public
+      - uploads:/app/uploads
+      - public_uploads:/app/public/uploads
+
+volumes:
+  uploads:
+  public_uploads:

@@ -113,6 +113,26 @@ sudo systemctl start whatsapp-service
 2. **Connection lost**: Restart the service, it will reconnect automatically
 3. **Message not sending**: Check if WhatsApp client is ready via `/health` endpoint
 
+## Backend Docker image (Docker Hub)
+
+The backend image is built from the repository root. Create a local `.env` file
+with the database settings required by the app; it is passed to the container
+at runtime and excluded from the image build.
+
+```powershell
+$env:DOCKERHUB_USERNAME = "your-dockerhub-username"
+$env:IMAGE_TAG = "latest"
+docker login
+docker compose build
+docker compose push
+```
+
+The default image name is `itdev22/skripsi_be:latest`; set
+`DOCKERHUB_USERNAME` to an account or organization where you can push. To pull
+and run the image on a server, set the same variables, provide its `.env`, then
+run `docker compose pull` and `docker compose up -d`. Compose keeps uploaded
+files in persistent Docker volumes (`uploads` and `public_uploads`).
+
 
 
 
