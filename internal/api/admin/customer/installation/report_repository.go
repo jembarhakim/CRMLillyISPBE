@@ -1237,13 +1237,18 @@ func (r *AdminInstallationReportRepositoryStruct) roleIDByName(tx *gorm.DB, name
 	if err := tx.Table("roles").Select("id").Where("name = ?", name).Scan(&row).Error; err != nil {
 		log.Printf("roleIDByName: Error querying role '%s': %v", name, err)
 		return "", err
-		if alt := strings.Replace(name, " ", "_", -1); alt != name {
+	}
+	if row.ID == "" {
+		alt := strings.ReplaceAll(name, " ", "_")
+		if alt != name {
 			log.Printf("roleIDByName: Not found, trying alternative name: '%s'", alt)
 			if err := tx.Table("roles").Select("id").Where("name = ?", alt).Scan(&row).Error; err != nil {
 				log.Printf("roleIDByName: Error querying role alt '%s': %v", alt, err)
 				return "", err
 			}
 		}
+	}
+	if row.ID == "" {
 		err := fmt.Errorf("role '%s' not found (after fallback)", name)
 		log.Printf("roleIDByName: %v", err)
 		return "", err

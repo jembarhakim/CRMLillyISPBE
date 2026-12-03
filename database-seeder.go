@@ -1,3 +1,5 @@
+//go:build ignore
+
 package main
 
 import (
@@ -451,7 +453,7 @@ func seedInvoices(db *gorm.DB, customers []entities.Customer) []entities.Invoice
 	for i, customer := range customers {
 		invoice := entities.Invoice{
 			Amount:     1000000 + int64(i*500000), // 1M, 1.5M, 2M
-			CustomerID: customer.ID,
+			CustomerID: &customer.ID,
 			Link:       "https://example.com/invoice/" + customer.ID,
 			Status:     entities.InvoiceStatusPaid,
 		}

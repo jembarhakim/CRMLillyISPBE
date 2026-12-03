@@ -81,6 +81,23 @@ func (db *AuthRepositoryStruct) GetCustomerByPhoneVariants(variants []string) (*
 	return nil, gorm.ErrRecordNotFound
 }
 
+func (db *AuthRepositoryStruct) GetCustomerByID(id string) (*entities.Customer, error) {
+	customer := &entities.Customer{}
+	if err := db.DB.First(customer, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return customer, nil
+}
+
+func (db *AuthRepositoryStruct) UpdateCustomerPassword(id string, hashedPassword string) error {
+	return db.DB.Model(&entities.Customer{}).
+		Where("id = ?", id).
+		Updates(map[string]interface{}{
+			"password":             hashedPassword,
+			"must_change_password": false,
+		}).Error
+}
+
 // UpdateTokenCustomerByID stores the issued JWT on the customer row so the
 // token can be revoked/inspected later (mirrors UpdateTokenUserByID).
 func (db *AuthRepositoryStruct) UpdateTokenCustomerByID(id string, token string) (*entities.Customer, error) {

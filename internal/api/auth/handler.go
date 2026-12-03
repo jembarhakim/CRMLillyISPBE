@@ -65,20 +65,43 @@ func (s AuthHandlerStruct) LoginCustomerAuthHandler(c *fiber.Ctx) error {
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Login successful", user)
 }
 
-type Verify struct {
-	UserId string `json:"user_id"`
-	Role   string `json:"role"`
+func (s AuthHandlerStruct) ChangeCustomerPasswordHandler(c *fiber.Ctx) error {
+	request := new(ChangeCustomerPasswordRequest)
+	if err := c.BodyParser(request); err != nil {
+		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, "Invalid request body", err.Error())
+	}
+	if errorMessages := validation.ValidationRequest(request); errorMessages != nil {
+		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errorMessages, ", "), nil)
+	}
+
+	customerID, ok := c.Locals("customer_id").(string)
+	if !ok || customerID == "" {
+		return helpers.ResponseUtils(c, fiber.StatusUnauthorized, false, "Customer authentication required", nil)
+	}
+	if err := s.service.ChangeCustomerPasswordService(customerID, request.NewPassword); err != nil {
+		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
+	}
+
+	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Password berhasil diperbarui", nil)
 }
+
+type Verify struct {
+	UserId             string `json:"user_id"`
+	Role               string `json:"role"`
+	MustChangePassword bool   `json:"must_change_password"`
+}
+
 func (h *AuthHandlerStruct) VerifyAuthHandler(c *fiber.Ctx) error {
 	UserId := c.Locals("user_id").(string)
 	Role := c.Locals("role").(string)
-
+	mustChangePassword, _ := c.Locals("must_change_password").(bool)
 	// if UserId == "" || Role == "" {
 	// 	return helpers.ResponseUtils(c, fiber.StatusUnauthorized, false, "Unauthorized", nil)
 	// }
 	verify := Verify{
-		UserId: UserId,
-		Role:   Role,
+		UserId:             UserId,
+		Role:               Role,
+		MustChangePassword: mustChangePassword,
 	}
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "", verify)
 }

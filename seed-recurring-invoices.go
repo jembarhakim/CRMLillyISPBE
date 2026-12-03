@@ -1,3 +1,5 @@
+//go:build ignore
+
 package main
 
 import (
@@ -70,6 +72,9 @@ func main() {
 		}
 		customers[id] = name
 	}
+	if err := rows.Err(); err != nil {
+		log.Fatal("Failed while iterating customers:", err)
+	}
 
 	if len(customers) == 0 {
 		log.Fatal("No customers found in database. Please seed customers first.")
@@ -89,6 +94,9 @@ func main() {
 			log.Fatal("Failed to scan user:", err)
 		}
 		users[id] = name
+	}
+	if err := rows2.Err(); err != nil {
+		log.Fatal("Failed while iterating users:", err)
 	}
 
 	if len(users) == 0 {
@@ -218,7 +226,7 @@ func main() {
 		if err != nil {
 			log.Printf("❌ Error inserting recurring invoice %s: %v", invoice.ID, err)
 		} else {
-			fmt.Printf("✅ Inserted recurring invoice: %s - %s (Rp %,.0f)\n",
+			fmt.Printf("✅ Inserted recurring invoice: %s - %s (Rp %.0f)\n",
 				invoice.ID, invoice.Description, float64(invoice.Amount))
 			successCount++
 		}

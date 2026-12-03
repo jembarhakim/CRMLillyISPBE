@@ -253,7 +253,7 @@ func (r AdminInvoiceRepositoryStruct) CreateAdminInvoiceRepository(request Creat
 
 		// Skip MikroTik operations for collaborator-only customers (collaborator=yes AND internet=no)
 		if customer.IsCollaborator == "yes" && customer.IsInternet == "no" {
-			log.Printf("[mikrotik] skip: customer=%s is collaborator-only (not internet), skipping MikroTik hotspot binding for invoice %s", inv.CustomerID, inv.ID)
+			log.Printf("[mikrotik] skip: customer=%s is collaborator-only (not internet), skipping MikroTik hotspot binding for invoice %s", customer.ID, inv.ID)
 			return
 		}
 
@@ -268,7 +268,7 @@ func (r AdminInvoiceRepositoryStruct) CreateAdminInvoiceRepository(request Creat
 			log.Printf("[mikrotik] fetch devices error invoice=%s: %v", inv.ID, err)
 			return
 		}
-		log.Printf("[mikrotik] applying status=%s to %d device(s) for customer=%s invoice=%s", string(inv.Status), len(devices), inv.CustomerID, inv.ID)
+		log.Printf("[mikrotik] applying status=%s to %d device(s) for customer=%s invoice=%s", string(inv.Status), len(devices), customer.ID, inv.ID)
 		for _, d := range devices {
 			mac := strings.TrimSpace(*d.MacAddress)
 			if mac == "" {
@@ -312,7 +312,7 @@ func (r AdminInvoiceRepositoryStruct) CreateAdminInvoiceRepository(request Creat
 	// Synchronous preflight for unpaid scheduler existence so errors can bubble to API
 	// Skip MikroTik operations for collaborator-only customers (collaborator=yes AND internet=no)
 	if completeInvoice.Customer.IsCollaborator == "yes" && completeInvoice.Customer.IsInternet == "no" {
-		log.Printf("[mikrotik] skip: customer=%s is collaborator-only (not internet), skipping MikroTik scheduler check", completeInvoice.CustomerID)
+		log.Printf("[mikrotik] skip: customer=%s is collaborator-only (not internet), skipping MikroTik scheduler check", completeInvoice.Customer.ID)
 	} else {
 		svc := services.GetSharedMikroTikService()
 		if completeInvoice.Status == entities.InvoiceStatusUnpaid && completeInvoice.DueDate != nil && svc != nil && svc.IsConnected() {
@@ -332,7 +332,7 @@ func (r AdminInvoiceRepositoryStruct) CreateAdminInvoiceRepository(request Creat
 	// Create a Winbox (MikroTik) scheduler once per invoice based on status
 	// Skip MikroTik operations for collaborator-only customers (collaborator=yes AND internet=no)
 	if completeInvoice.Customer.IsCollaborator == "yes" && completeInvoice.Customer.IsInternet == "no" {
-		log.Printf("[mikrotik] skip: customer=%s is collaborator-only (not internet), skipping MikroTik scheduler creation", completeInvoice.CustomerID)
+		log.Printf("[mikrotik] skip: customer=%s is collaborator-only (not internet), skipping MikroTik scheduler creation", completeInvoice.Customer.ID)
 	} else {
 		go func(inv entities.Invoice) {
 			defer func() { _ = recover() }()
@@ -344,7 +344,7 @@ func (r AdminInvoiceRepositoryStruct) CreateAdminInvoiceRepository(request Creat
 
 			// Double-check: Skip MikroTik operations for collaborator-only customers (collaborator=yes AND internet=no)
 			if inv.Customer.IsCollaborator == "yes" && inv.Customer.IsInternet == "no" {
-				log.Printf("[mikrotik] scheduler: skip - customer=%s is collaborator-only (not internet), invoice=%s", inv.CustomerID, inv.ID)
+				log.Printf("[mikrotik] scheduler: skip - customer=%s is collaborator-only (not internet), invoice=%s", inv.Customer.ID, inv.ID)
 				return
 			}
 
@@ -361,7 +361,7 @@ func (r AdminInvoiceRepositoryStruct) CreateAdminInvoiceRepository(request Creat
 				return
 			}
 			if len(dev) == 0 || dev[0].MacAddress == nil || strings.TrimSpace(*dev[0].MacAddress) == "" {
-				log.Printf("[mikrotik] scheduler: no MAC found for customer=%s invoice=%s", inv.CustomerID, inv.ID)
+				log.Printf("[mikrotik] scheduler: no MAC found for customer=%s invoice=%s", inv.Customer.ID, inv.ID)
 				return
 			}
 			mac := strings.TrimSpace(*dev[0].MacAddress)
@@ -719,7 +719,7 @@ func (r AdminInvoiceRepositoryStruct) runOpenScriptForInvoice(invoice entities.I
 		r.db.Preload("Customer").First(&invoice, "id = ?", invoice.ID)
 	}
 	if invoice.Customer.IsCollaborator == "yes" && invoice.Customer.IsInternet == "no" {
-		log.Printf("[open-script] skip: customer=%s is collaborator-only (not internet), skipping MikroTik script for invoice %s", invoice.CustomerID, invoice.ID)
+		log.Printf("[open-script] skip: customer=%s is collaborator-only (not internet), skipping MikroTik script for invoice %s", invoice.Customer.ID, invoice.ID)
 		return
 	}
 
@@ -985,7 +985,7 @@ func (r AdminInvoiceRepositoryStruct) setTLSKSchedulerForUnpaidInvoice(invoice e
 		r.db.Preload("Customer").First(&invoice, "id = ?", invoice.ID)
 	}
 	if invoice.Customer.IsCollaborator == "yes" && invoice.Customer.IsInternet == "no" {
-		log.Printf("[tlsk-scheduler] skip: customer=%s is collaborator-only (not internet), skipping MikroTik scheduler for invoice %s", invoice.CustomerID, invoice.ID)
+		log.Printf("[tlsk-scheduler] skip: customer=%s is collaborator-only (not internet), skipping MikroTik scheduler for invoice %s", invoice.Customer.ID, invoice.ID)
 		return
 	}
 
@@ -1048,7 +1048,7 @@ func (r AdminInvoiceRepositoryStruct) enforceMikroTikForPaidInvoice(invoice enti
 		r.db.Preload("Customer").First(&invoice, "id = ?", invoice.ID)
 	}
 	if invoice.Customer.IsCollaborator == "yes" && invoice.Customer.IsInternet == "no" {
-		log.Printf("[enforce-paid] skip: customer=%s is collaborator-only (not internet), skipping MikroTik enforcement for invoice %s", invoice.CustomerID, invoice.ID)
+		log.Printf("[enforce-paid] skip: customer=%s is collaborator-only (not internet), skipping MikroTik enforcement for invoice %s", invoice.Customer.ID, invoice.ID)
 		return
 	}
 
@@ -1058,7 +1058,7 @@ func (r AdminInvoiceRepositoryStruct) enforceMikroTikForPaidInvoice(invoice enti
 		return
 	}
 
-	log.Printf("[enforce-paid] processing paid invoice %s for customer %s", invoice.ID, invoice.CustomerID)
+	log.Printf("[enforce-paid] processing paid invoice %s for customer %s", invoice.ID, invoice.Customer.ID)
 
 	// Get customer's network devices
 	var devices []struct{ MacAddress *string }
@@ -1066,7 +1066,7 @@ func (r AdminInvoiceRepositoryStruct) enforceMikroTikForPaidInvoice(invoice enti
 		Select("mac_address").
 		Where("customer_id = ? AND mac_address IS NOT NULL AND mac_address <> ''", invoice.CustomerID).
 		Scan(&devices).Error; err != nil {
-		log.Printf("[enforce-paid] devices fetch error customer=%s: %v", invoice.CustomerID, err)
+		log.Printf("[enforce-paid] devices fetch error customer=%s: %v", invoice.Customer.ID, err)
 		return
 	}
 
@@ -1088,7 +1088,7 @@ func (r AdminInvoiceRepositoryStruct) enforceMikroTikForPaidInvoice(invoice enti
 	if changed > 0 {
 		log.Printf("[enforce-paid] set type=bypassed for %d device(s) (invoice %s)", changed, invoice.ID)
 	} else {
-		log.Printf("[enforce-paid] no devices found for customer %s (invoice %s)", invoice.CustomerID, invoice.ID)
+		log.Printf("[enforce-paid] no devices found for customer %s (invoice %s)", invoice.Customer.ID, invoice.ID)
 	}
 }
 
@@ -1118,36 +1118,40 @@ func (r AdminInvoiceRepositoryStruct) PrintAllUnpaidInvoicesRepository() (map[st
 // generateThermalPrinterData creates thermal printer formatted data
 func generateThermalPrinterData(invoices []entities.Invoice) string {
 	var output strings.Builder
+	writeLine := func(line string) {
+		output.WriteString(line)
+		output.WriteByte('\n')
+	}
 
 	// 58mm thermal printer width (approximately 32 characters)
 	printerWidth := 32
 
 	// Header section (printed once) - center alignment
-	output.WriteString(centerText("PT JR Nusa Menara Networks", printerWidth) + "\n")
-	output.WriteString(centerText("Jl Raya Talangsuko 373 Turen", printerWidth) + "\n")
-	output.WriteString(centerText("PH: 08123511147, (0341)8224357", printerWidth) + "\n")
-	output.WriteString(centerText("EMAIL: info@menara.net.id", printerWidth) + "\n")
-	output.WriteString(centerText("LINK: www.menara.net.id", printerWidth) + "\n")
-	output.WriteString(strings.Repeat("=", printerWidth) + "\n")
+	writeLine(centerText("PT JR Nusa Menara Networks", printerWidth))
+	writeLine(centerText("Jl Raya Talangsuko 373 Turen", printerWidth))
+	writeLine(centerText("PH: 08123511147, (0341)8224357", printerWidth))
+	writeLine(centerText("EMAIL: info@menara.net.id", printerWidth))
+	writeLine(centerText("LINK: www.menara.net.id", printerWidth))
+	writeLine(strings.Repeat("=", printerWidth))
 
 	for i, invoice := range invoices {
 		// Issued for section - center alignment
-		output.WriteString(centerText("----- DITERBITKAN UNTUK -----", printerWidth) + "\n")
-		output.WriteString(centerText(invoice.Customer.Name, printerWidth) + "\n")
-		output.WriteString(strings.Repeat("-", printerWidth) + "\n")
+		writeLine(centerText("----- DITERBITKAN UNTUK -----", printerWidth))
+		writeLine(centerText(invoice.Customer.Name, printerWidth))
+		writeLine(strings.Repeat("-", printerWidth))
 
 		// Receipt details section - center alignment
-		output.WriteString(centerText("*** Tanda Terima ***", printerWidth) + "\n")
+		writeLine(centerText("*** Tanda Terima ***", printerWidth))
 
 		// Key-value pairs with proper alignment
-		output.WriteString(formatKV("Nomor Tanda", invoice.ID, printerWidth) + "\n")
-		output.WriteString(formatKV("Terima", invoice.ID, printerWidth) + "\n")
-		output.WriteString(formatKV("Tanggal penerimaan", invoice.CreatedAt.Format("2006-01-02"), printerWidth) + "\n")
-		output.WriteString(strings.Repeat("-", printerWidth) + "\n")
+		writeLine(formatKV("Nomor Tanda", invoice.ID, printerWidth))
+		writeLine(formatKV("Terima", invoice.ID, printerWidth))
+		writeLine(formatKV("Tanggal penerimaan", invoice.CreatedAt.Format("2006-01-02"), printerWidth))
+		writeLine(strings.Repeat("-", printerWidth))
 
 		// Item details section
-		output.WriteString(formatKV("Tertentu", "Jumlah", printerWidth) + "\n")
-		output.WriteString(strings.Repeat("-", 5) + "          " + strings.Repeat("-", 5) + "\n")
+		writeLine(formatKV("Tertentu", "Jumlah", printerWidth))
+		writeLine(strings.Repeat("-", 5) + "          " + strings.Repeat("-", 5))
 
 		// Item description with month countdown
 		currentMonth := time.Now().Month()
@@ -1158,22 +1162,22 @@ func generateThermalPrinterData(invoices []entities.Invoice) string {
 				monthCountdown = 12 + monthCountdown
 			}
 			monthName := time.Month(monthCountdown).String()[:3] // Get first 3 letters
-			output.WriteString(fmt.Sprintf("%s - %s", item.Name, monthName) + "\n")
+			writeLine(fmt.Sprintf("%s - %s", item.Name, monthName))
 		}
 
 		// Period (using invoice date)
-		output.WriteString(invoice.CreatedAt.Format("Jan 2006") + "\n")
-		output.WriteString(strings.Repeat("-", printerWidth) + "\n")
+		writeLine(invoice.CreatedAt.Format("Jan 2006"))
+		writeLine(strings.Repeat("-", printerWidth))
 
 		// Financial summary section
-		output.WriteString(formatKV("Total keseluruhan", "Rp "+formatCurrency(invoice.Amount), printerWidth) + "\n")
-		output.WriteString(formatKV("(-) Digaji", "0,00", printerWidth) + "\n")
-		output.WriteString(strings.Repeat("-", printerWidth) + "\n")
-		output.WriteString(formatKV("Saldo", "Rp "+formatCurrency(invoice.Amount), printerWidth) + "\n")
+		writeLine(formatKV("Total keseluruhan", "Rp "+formatCurrency(invoice.Amount), printerWidth))
+		writeLine(formatKV("(-) Digaji", "0,00", printerWidth))
+		writeLine(strings.Repeat("-", printerWidth))
+		writeLine(formatKV("Saldo", "Rp "+formatCurrency(invoice.Amount), printerWidth))
 
 		// Add separator and gap between invoices for easier cutting
 		if i < len(invoices)-1 {
-			output.WriteString(strings.Repeat("=", printerWidth) + "\n")
+			writeLine(strings.Repeat("=", printerWidth))
 			// Add multiple blank lines for easier cutting
 			output.WriteString("\n\n\n")
 		}

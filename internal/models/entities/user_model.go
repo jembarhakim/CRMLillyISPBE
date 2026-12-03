@@ -255,7 +255,8 @@ type Customer struct {
 	Name                  string     `gorm:"column:name;type:varchar(191)" json:"name"`
 	Alias                 string     `gorm:"column:alias;type:varchar(191)" json:"alias"`
 	Phone                 string     `gorm:"column:phone;type:varchar(191)" json:"phone"`
-	Password              string     `gorm:"column:password;type:varchar(191)" json:"password"`
+	Password              string     `gorm:"column:password;type:varchar(191)" json:"-"`
+	MustChangePassword    bool       `gorm:"column:must_change_password;not null;default:false" json:"-"`
 	ServiceRequestDate    string     `gorm:"column:service_request_date;type:date" json:"service_request_date"`
 	CreatedAt             time.Time  `gorm:"column:createdAt;autoCreateTime" json:"created_at"`
 	UpdatedAt             time.Time  `gorm:"column:updatedAt;autoUpdateTime" json:"updated_at"`

@@ -1,10 +1,15 @@
 package customer
 
 import (
+	"fmt"
+
 	"github.com/jinzhu/copier"
+	"golang.org/x/crypto/bcrypt"
 
 	"skripsi-be/internal/models/entities"
 )
+
+const defaultCustomerPassword = "lillynet"
 
 type AdminCustomerServiceInterface interface {
 	GetAllAdminCustomerService() ([]CustomerListResponse, error)
@@ -76,6 +81,13 @@ func (s AdminCustomerServiceStruct) CreateAdminCustomerService(request CreateAdm
 	if err != nil {
 		return customer, err
 	}
+
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(defaultCustomerPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return customer, fmt.Errorf("failed to hash initial customer password: %w", err)
+	}
+	customer.Password = string(hashedPassword)
+	customer.MustChangePassword = true
 
 	// Note: StatusUser field removed as it doesn't exist in the Customer entity
 	// Customer status is managed through customer_services table if needed

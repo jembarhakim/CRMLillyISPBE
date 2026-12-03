@@ -20,13 +20,15 @@ func ModelToLoginAuth(token string, user entities.User) *LoginAuthDTO {
 }
 
 type CustomerLoginAuthDTO struct {
-	Token    string      `json:"token"`
-	Customer CustomerDTO `json:"user"`
+	Token              string      `json:"token"`
+	Customer           CustomerDTO `json:"user"`
+	MustChangePassword bool        `json:"must_change_password"`
 }
 
-func ModelToCustomerLoginAuth(token string, user CustomerDTO) *CustomerLoginAuthDTO {
+func ModelToCustomerLoginAuth(token string, user CustomerDTO, mustChangePassword bool) *CustomerLoginAuthDTO {
 	return &CustomerLoginAuthDTO{
-		Token:    token,
-		Customer: user,
+		Token:              token,
+		Customer:           user,
+		MustChangePassword: mustChangePassword,
 	}
 }

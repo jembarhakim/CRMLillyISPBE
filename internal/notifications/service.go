@@ -249,7 +249,7 @@ func (s *Service) ListPreferences(search string) ([]PreferenceView, error) {
 	var preferences []PreferenceView
 	query := s.db.Table("customer AS c").
 		Select("c.id AS customer_id, c.name AS customer_name, c.phone, COALESCE(p.invoice_reminders_enabled, 1) AS invoice_reminders_enabled").
-		Joins("LEFT JOIN notification_preferences AS p ON p.customer_id = c.id COLLATE utf8mb4_0900_ai_ci").		Where("c.phone <> '' AND c.deleted_at IS NULL").
+		Joins("LEFT JOIN notification_preferences AS p ON p.customer_id = c.id COLLATE utf8mb4_0900_ai_ci").Where("c.phone <> '' AND c.deleted_at IS NULL").
 		Order("c.name")
 	if search != "" {
 		query = query.Where("c.name LIKE ? OR c.phone LIKE ?", "%"+search+"%", "%"+search+"%")
@@ -293,7 +293,7 @@ func (s *Service) EnqueueInvoiceReminders(now time.Time) (int, error) {
 	var enqueueErr error
 	for _, invoice := range invoices {
 		if invoice.Customer.Phone == "" {
-			log.Printf("[notifications] skipping invoice %s: customer %s has no phone number", invoice.ID, invoice.CustomerID)
+			log.Printf("[notifications] skipping invoice %s: customer %s has no phone number", invoice.ID, invoice.Customer.ID)
 			continue
 		}
 		if invoice.DueDate == nil {

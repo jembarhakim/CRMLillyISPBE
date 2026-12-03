@@ -98,12 +98,43 @@ func (r *AuthServiceStruct) LoginCustomerAuthService(LoginRequest LoginCustomerR
 	if err != nil {
 		return nil, err
 	}
-	loginAuthDTO := dto.ModelToCustomerLoginAuth(token, customerDTO)
+	loginAuthDTO := dto.ModelToCustomerLoginAuth(token, customerDTO, user.MustChangePassword)
 
 	// Save token to database for verification
 	r.repository.UpdateTokenUserByID(user.ID, token)
 
 	return loginAuthDTO, nil
+}
+
+func (r *AuthServiceStruct) ChangeCustomerPasswordService(customerID string, newPassword string) error {
+	if err := validateCustomerPassword(newPassword); err != nil {
+		return err
+	}
+
+	customer, err := r.repository.GetCustomerByID(customerID)
+	if err != nil {
+		return err
+	}
+	if !customer.MustChangePassword {
+		return fmt.Errorf("password pelanggan tidak sedang menunggu reset")
+	}
+
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("gagal mengamankan password baru: %w", err)
+	}
+
+	return r.repository.UpdateCustomerPassword(customerID, string(hashedPassword))
+}
+
+func validateCustomerPassword(password string) error {
+	if len([]byte(password)) < 8 {
+		return fmt.Errorf("password baru minimal 8 karakter")
+	}
+	if len([]byte(password)) > 72 {
+		return fmt.Errorf("password baru maksimal 72 byte")
+	}
+	return nil
 }
 
 // RequestOTPService validates the phone number, makes sure a customer exists
@@ -196,7 +227,7 @@ func (r *AuthServiceStruct) VerifyOTPService(request VerifyOTPRequest) (*dto.Cus
 
 	log.Printf("[OTP] customer %s logged in via WhatsApp OTP", maskPhone(phone))
 
-	return dto.ModelToCustomerLoginAuth(token, customerDTO), nil
+	return dto.ModelToCustomerLoginAuth(token, customerDTO, customer.MustChangePassword), nil
 }
 
 func (r *AuthServiceStruct) VerifyAuthService(LoginRequest LoginRequest) (*dto.LoginAuthDTO, error) {

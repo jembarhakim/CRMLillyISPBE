@@ -13,6 +13,10 @@ type LoginCustomerRequest struct {
 	Password string `json:"password" validate:"required,min=6"`
 }
 
+type ChangeCustomerPasswordRequest struct {
+	NewPassword string `json:"new_password" validate:"required,min=8"`
+}
+
 type RegisterRequest struct {
 	Email    string `json:"email" validate:"required,email"`
 	Password string `json:"password" validate:"required,min=6"`

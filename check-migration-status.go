@@ -1,3 +1,5 @@
+//go:build ignore
+
 package main
 
 import (
@@ -56,6 +58,9 @@ func main() {
 			hasProductId = true
 		}
 	}
+	if err := rows.Err(); err != nil {
+		log.Fatalf("Error iterating network_devices columns: %v", err)
+	}
 
 	// 2. Check if product_id exists
 	if hasProductId {
@@ -99,6 +104,9 @@ func main() {
 				refTable.String, refColumn.String)
 			hasFK = true
 		}
+		if err := fkRows.Err(); err != nil {
+			log.Fatalf("Error iterating foreign key rows: %v", err)
+		}
 
 		if !hasFK {
 			fmt.Println("  No foreign key constraints found")
@@ -133,6 +141,9 @@ func main() {
 				}())
 			hasIndex = true
 		}
+		if err := indexRows.Err(); err != nil {
+			log.Fatalf("Error iterating index rows: %v", err)
+		}
 
 		if !hasIndex {
 			fmt.Println("  No indexes found for product_id")
@@ -159,6 +170,9 @@ func main() {
 				hasCustomerProductId = true
 				break
 			}
+		}
+		if err := customerRows.Err(); err != nil {
+			log.Fatalf("Error iterating customer columns: %v", err)
 		}
 
 		if hasCustomerProductId {

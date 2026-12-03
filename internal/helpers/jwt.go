@@ -7,9 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"skripsi-be/internal/config/database"
+	"skripsi-be/internal/models/entities"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/joho/godotenv"
+	"gorm.io/gorm"
 )
 
 func loadJWTConfig() {
@@ -169,9 +173,29 @@ func CustomerVerifyToken(c *fiber.Ctx) error {
 		return ResponseUtils(c, fiber.StatusForbidden, false, "This token is not a customer token", nil)
 	}
 
+	customer := entities.Customer{}
+	if err := database.GetDB().
+		Select("id", "must_change_password").
+		First(&customer, "id = ?", claims.Subject).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return ResponseUtils(c, fiber.StatusUnauthorized, false, "Customer account not found", nil)
+		}
+		return ResponseUtils(c, fiber.StatusInternalServerError, false, "Failed to verify customer account", nil)
+	}
+
 	c.Locals("user_id", claims.Subject)
 	c.Locals("role", "CUSTOMER")
 	c.Locals("customer_id", claims.Subject)
+	c.Locals("must_change_password", customer.MustChangePassword)
+
+	passwordResetRoute := strings.HasSuffix(c.Path(), "/verify-customer") ||
+		strings.HasSuffix(c.Path(), "/change-customer-password")
+	if customer.MustChangePassword && !passwordResetRoute {
+		return ResponseUtils(c, fiber.StatusForbidden, false,
+			"Silakan ganti password sebelum menggunakan portal pelanggan",
+			map[string]bool{"must_change_password": true})
+	}
+
 	return c.Next()
 }
 
