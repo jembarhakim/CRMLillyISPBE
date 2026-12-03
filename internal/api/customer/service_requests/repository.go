@@ -1,6 +1,7 @@
 package servicerequests
 
 import (
+	"errors"
 	"skripsi-be/internal/models/entities"
 
 	"gorm.io/gorm"
@@ -28,9 +29,23 @@ func NewServiceRequestRepository(db *gorm.DB) *ServiceRequestRepositoryStruct {
 
 func (r *ServiceRequestRepositoryStruct) Customer(customerID string) (*entities.Customer, error) {
 	customer := &entities.Customer{}
-	if err := r.db.Preload("Product").Where("id = ?", customerID).First(customer).Error; err != nil {
+	if err := r.db.Where("id = ?", customerID).First(customer).Error; err != nil {
 		return nil, err
 	}
+
+	var device entities.NetworkDevice
+	err := r.db.Preload("Product").
+		Where("customer_id = ? AND product_id IS NOT NULL AND product_id <> ''", customerID).
+		Order("created_at DESC").
+		First(&device).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	if device.ProductID != nil {
+		customer.ProductID = *device.ProductID
+		customer.Product = device.Product
+	}
+
 	return customer, nil
 }
 
