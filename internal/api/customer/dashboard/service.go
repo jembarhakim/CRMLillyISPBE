@@ -5,6 +5,7 @@ import (
 	midtrans "skripsi-be/internal/api/common/midtrands"
 	"skripsi-be/internal/models/dto"
 	"skripsi-be/internal/models/entities"
+	"strings"
 )
 
 type CustomerDashboardServiceInterface interface {
@@ -148,13 +149,13 @@ func (s CustomerDashboardServiceStruct) CheckDeviceStatus(customerID string) (st
 		return "off", nil
 	}
 
-	// If no mac_address, return "off"
-	if networkDevice.MacAddress == nil || *networkDevice.MacAddress == "" {
+	// Netwatch host matching is based on the customer's static IP.
+	if networkDevice.IPStatic == nil || strings.TrimSpace(*networkDevice.IPStatic) == "" {
 		return "off", nil
 	}
 
-	// Check device status via Mikrotik
-	status, err := s.repository.CheckDeviceStatus(*networkDevice.MacAddress)
+	// Check device status via MikroTik Netwatch.
+	status, err := s.repository.CheckDeviceStatus(customerID, *networkDevice.IPStatic)
 	if err != nil {
 		return "unknown", err
 	}

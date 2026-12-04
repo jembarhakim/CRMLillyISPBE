@@ -149,6 +149,8 @@ func (r AdminCustomerRepositoryStruct) DeleteAdminCustomerRepository(request IdA
 	// Soft delete: Set deleted_at to current timestamp
 	now := time.Now()
 	customer.DeletedAt = &now
+	customer.Password = ""
+	customer.MustChangePassword = false
 	tx = r.db.Save(&customer)
 	if tx.Error != nil {
 		return customer, tx.Error
@@ -177,6 +179,8 @@ func (r AdminCustomerRepositoryStruct) DeleteAdminCustomerWithRelatedRepository(
 	// Soft delete the customer only
 	now := time.Now()
 	customer.DeletedAt = &now
+	customer.Password = ""
+	customer.MustChangePassword = false
 	tx = r.db.Save(&customer)
 	if tx.Error != nil {
 		return customer, tx.Error

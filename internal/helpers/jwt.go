@@ -176,6 +176,7 @@ func CustomerVerifyToken(c *fiber.Ctx) error {
 	customer := entities.Customer{}
 	if err := database.GetDB().
 		Select("id", "must_change_password").
+		Where("deleted_at IS NULL").
 		First(&customer, "id = ?", claims.Subject).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return ResponseUtils(c, fiber.StatusUnauthorized, false, "Customer account not found", nil)

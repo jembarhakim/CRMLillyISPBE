@@ -37,7 +37,7 @@ func (db *AuthRepositoryStruct) GetPhoneCustomerAuthRepository(LoginRequest Logi
 	// Implement the logic to get a user by ID from the database
 
 	user := &entities.Customer{}
-	if err := db.DB.First(user, "phone = ?", LoginRequest.Email).Error; err != nil {
+	if err := db.DB.Where("deleted_at IS NULL").First(user, "phone = ?", LoginRequest.Email).Error; err != nil {
 		return nil, err
 	}
 
@@ -59,7 +59,7 @@ func (db *AuthRepositoryStruct) GetCustomerByPhoneVariants(variants []string) (*
 	user := &entities.Customer{}
 
 	// Primary lookup: exact match on any stored representation.
-	if err := db.DB.First(user, "phone IN ?", variants).Error; err == nil {
+	if err := db.DB.Where("deleted_at IS NULL").First(user, "phone IN ?", variants).Error; err == nil {
 		return user, nil
 	} else if err != gorm.ErrRecordNotFound {
 		return nil, err
@@ -68,6 +68,7 @@ func (db *AuthRepositoryStruct) GetCustomerByPhoneVariants(variants []string) (*
 	// Fallback: phone numbers stored with spaces/dashes. Compare digits only.
 	for _, variant := range variants {
 		err := db.DB.
+			Where("deleted_at IS NULL").
 			Where("REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', '') = ?", variant).
 			First(user).Error
 		if err == nil {
@@ -83,7 +84,7 @@ func (db *AuthRepositoryStruct) GetCustomerByPhoneVariants(variants []string) (*
 
 func (db *AuthRepositoryStruct) GetCustomerByID(id string) (*entities.Customer, error) {
 	customer := &entities.Customer{}
-	if err := db.DB.First(customer, "id = ?", id).Error; err != nil {
+	if err := db.DB.Where("deleted_at IS NULL").First(customer, "id = ?", id).Error; err != nil {
 		return nil, err
 	}
 	return customer, nil

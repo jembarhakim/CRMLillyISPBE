@@ -65,7 +65,7 @@ func CustomerAuthMiddleware(c *fiber.Ctx) error {
 	// For customer authentication, we need to verify the customer exists
 	db := database.GetDB()
 	var customer entities.Customer
-	if err := db.Where("id = ? OR email = ?", subject, subject).First(&customer).Error; err != nil {
+	if err := db.Where("deleted_at IS NULL").Where("id = ? OR email = ?", subject, subject).First(&customer).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return helpers.ResponseUtils(c, fiber.StatusUnauthorized, false, "Customer not found", nil)
 		}

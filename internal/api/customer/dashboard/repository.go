@@ -2,12 +2,16 @@ package dashboard
 
 import (
 	"fmt"
+	"net"
+	"strings"
+	"time"
 
 	"github.com/jinzhu/copier"
 	"gorm.io/gorm"
 
 	"skripsi-be/internal/models/dto"
 	"skripsi-be/internal/models/entities"
+	"skripsi-be/internal/services"
 )
 
 type CustomerDashboardRepositoryInterface interface {
@@ -18,7 +22,7 @@ type CustomerDashboardRepositoryInterface interface {
 	MyInvoiceUpdatePaymentCustomerDashboard(request SearchInvoice, link string) (entities.Invoice, error)
 	GetProductIDFromNetworkDevice(customerID string) (string, error)
 	GetNetworkDeviceData(customerID string) (entities.NetworkDevice, error)
-	CheckDeviceStatus(macAddress string) (string, error)
+	CheckDeviceStatus(customerID, ipAddress string) (string, error)
 	GetCustomerWithProduct(customerID string) (entities.Customer, error)
 	GetAvailableProducts() ([]entities.Products, error)
 	MyInvoiceDetailCustomerDashboard(customerID string, invoiceID string) (entities.Invoice, error)
@@ -144,21 +148,121 @@ func (r CustomerDashboardRepositoryStruct) GetNetworkDeviceData(customerID strin
 	return networkDevice, nil
 }
 
-// CheckDeviceStatus checks device status via Mikrotik using mac_address
-func (r CustomerDashboardRepositoryStruct) CheckDeviceStatus(macAddress string) (string, error) {
-	// This will be implemented to call Mikrotik API
-	// For now, return a mock status based on mac_address
-	if macAddress == "" {
+// CheckDeviceStatus checks the status of a customer device using MikroTik Netwatch.
+// RouterOS API is preferred, SSH is used as a fallback, and the database is used
+// only when neither MikroTik connection is available.
+func (r CustomerDashboardRepositoryStruct) CheckDeviceStatus(customerID, ipAddress string) (string, error) {
+	ipAddress = normalizeIPAddress(ipAddress)
+	if ipAddress == "" {
 		return "off", nil
 	}
 
-	// Mock logic - in real implementation, this would call Mikrotik API
-	// Check if mac_address contains certain patterns to simulate status
-	if len(macAddress) > 10 {
-		return "up", nil
+	if router := services.GetSharedRouterOSAPI(); router != nil {
+		records, err := router.Command("/tool/netwatch/print")
+		if err == nil {
+			for _, record := range records {
+				host := normalizeIPAddress(record["host"])
+				if host == ipAddress {
+					status := normalizeNetwatchStatus(record["status"])
+					r.syncNetwatchStatus(customerID, ipAddress, status)
+					if status == "up" || status == "down" {
+						return status, nil
+					}
+				}
+			}
+		}
+	}
+
+	if mikrotik := services.GetSharedMikroTikService(); mikrotik != nil && mikrotik.IsConnected() {
+		devices, err := mikrotik.GetNetwatchDevices()
+		if err == nil {
+			for _, device := range devices {
+				host, _ := device["host"].(string)
+				if normalizeIPAddress(host) == ipAddress {
+					status, _ := device["status"].(string)
+					status = normalizeNetwatchStatus(status)
+					r.syncNetwatchStatus(customerID, ipAddress, status)
+					if status == "up" || status == "down" {
+						return status, nil
+					}
+				}
+			}
+		}
+	}
+
+	var device entities.NetwatchDevice
+	err := r.db.Where("ip_address = ?", ipAddress).First(&device).Error
+	if err == nil {
+		status := normalizeNetwatchStatus(device.Status)
+		if status == "up" || status == "down" {
+			return status, nil
+		}
+	}
+	if err != nil && err != gorm.ErrRecordNotFound {
+		return "unknown", err
 	}
 
 	return "down", nil
+}
+
+func normalizeIPAddress(value string) string {
+	value = strings.TrimSpace(value)
+	if slash := strings.Index(value, "/"); slash >= 0 {
+		value = strings.TrimSpace(value[:slash])
+	}
+	if parsed := net.ParseIP(value); parsed != nil {
+		return parsed.String()
+	}
+	return value
+}
+
+func normalizeNetwatchStatus(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	switch value {
+	case "up", "reachable", "alive":
+		return "up"
+	case "down", "unreachable", "timeout", "offline":
+		return "down"
+	default:
+		return "unknown"
+	}
+}
+
+func (r CustomerDashboardRepositoryStruct) syncNetwatchStatus(customerID, ipAddress, status string) {
+	if status != "up" && status != "down" {
+		return
+	}
+
+	var device entities.NetwatchDevice
+	err := r.db.Where("ip_address = ?", ipAddress).First(&device).Error
+	if err == gorm.ErrRecordNotFound {
+		device = entities.NetwatchDevice{
+			Name:      "Customer-" + customerID + "-Device",
+			IPAddress: ipAddress,
+			Status:    status,
+			LastSeen:  time.Now(),
+		}
+		if customerID != "" {
+			device.CustomerID = &customerID
+		}
+		if err := r.db.Create(&device).Error; err != nil {
+			fmt.Printf("CheckDeviceStatus - Failed to create Netwatch status record: %v\n", err)
+		}
+		return
+	}
+	if err != nil {
+		fmt.Printf("CheckDeviceStatus - Failed to load Netwatch status record: %v\n", err)
+		return
+	}
+
+	device.Status = status
+	device.LastSeen = time.Now()
+	if device.CustomerID == nil && customerID != "" {
+		device.CustomerID = &customerID
+	}
+	if err := r.db.Save(&device).Error; err != nil {
+		fmt.Printf("CheckDeviceStatus - Failed to update Netwatch status record: %v\n", err)
+	}
 }
 
 // GetCustomerWithProduct gets customer data (placeholder for future product relationship)
