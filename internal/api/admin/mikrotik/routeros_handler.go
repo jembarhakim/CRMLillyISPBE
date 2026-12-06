@@ -86,7 +86,7 @@ func (h *RouterOSHandler) ListDudeDevices(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	devices, err := client.Command("/dude/device/print")
+	devices, err := client.Command("/dude/device/print", "=.proplist=.id,name,address,addresses")
 	if err != nil {
 		return helpers.ResponseUtils(c, http.StatusBadGateway, false, "Failed to read The Dude devices: "+err.Error(), nil)
 	}

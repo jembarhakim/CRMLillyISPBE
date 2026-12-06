@@ -16,9 +16,9 @@ func AdminUserManagementRoute(app fiber.Router) {
 
 	app.Use(helpers.VerifyToken)
 	app.Get("/role-permissions", handler.GetUserRolePermissionsHandler)
-	app.Get("/", handler.GetAllAdminUserManagementHandler)
-	app.Get("/:id", handler.GetByIDAdminUserManagementHandler)
-	app.Post("/", handler.CreateAdminUserManagementHandler)
-	app.Put("/:id", handler.UpdateAdminUserManagementHandler)
-	app.Delete("/:id", handler.DeleteAdminUserManagementHandler)
+	app.Get("/", helpers.RequireRoles("SUPERADMIN", "MANAJEMEN", "CUSTOMER_SERVICE", "FINANCE"), handler.GetAllAdminUserManagementHandler)
+	app.Get("/:id", helpers.RequireRoles("SUPERADMIN", "MANAJEMEN", "CUSTOMER_SERVICE", "FINANCE"), handler.GetByIDAdminUserManagementHandler)
+	app.Post("/", helpers.RequireRoles("SUPERADMIN"), handler.CreateAdminUserManagementHandler)
+	app.Put("/:id", helpers.RequireRoles("SUPERADMIN"), handler.UpdateAdminUserManagementHandler)
+	app.Delete("/:id", helpers.RequireRoles("SUPERADMIN"), handler.DeleteAdminUserManagementHandler)
 }

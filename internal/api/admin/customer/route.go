@@ -14,14 +14,14 @@ func AdminCustomerRoute(app fiber.Router) {
 	handler := NewAdminCustomerHandler(service)
 
 	app.Use(helpers.VerifyToken)
-	app.Get("", handler.GetAllAdminCustomerHandler)
-	app.Get("/filter", handler.GetAllAdminCustomerWithFilterHandler)
-	app.Get("/:id", handler.GetByIdAdminCustomerHandler)
-	app.Get("/:id/detail", handler.GetByIdDetailAdminCustomerHandler)
-	app.Get("/:id/related-records", handler.GetCustomerRelatedRecords)
-	app.Post("", handler.CreateAdminCustomerHandler)
-	app.Put("/:id", handler.UpdateAdminCustomerHandler)
-	app.Delete("/:id", handler.DeleteAdminCustomerHandler)
-	app.Delete("/:id/with-related", handler.DeleteAdminCustomerWithRelated)
+	app.Get("", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "FINANCE", "MANAJEMEN"), handler.GetAllAdminCustomerHandler)
+	app.Get("/filter", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "FINANCE", "MANAJEMEN"), handler.GetAllAdminCustomerWithFilterHandler)
+	app.Get("/:id", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "FINANCE", "MANAJEMEN"), handler.GetByIdAdminCustomerHandler)
+	app.Get("/:id/detail", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "FINANCE", "MANAJEMEN"), handler.GetByIdDetailAdminCustomerHandler)
+	app.Get("/:id/related-records", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE"), handler.GetCustomerRelatedRecords)
+	app.Post("", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE"), handler.CreateAdminCustomerHandler)
+	app.Put("/:id", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE"), handler.UpdateAdminCustomerHandler)
+	app.Delete("/:id", helpers.RequireRoles("SUPERADMIN"), handler.DeleteAdminCustomerHandler)
+	app.Delete("/:id/with-related", helpers.RequireRoles("SUPERADMIN"), handler.DeleteAdminCustomerWithRelated)
 
 }

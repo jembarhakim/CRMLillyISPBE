@@ -14,9 +14,9 @@ func AdminAccountRoute(app fiber.Router) {
 	handler := NewAdminAccountHandler(service)
 
 	app.Use(helpers.VerifyToken)
-	app.Get("/", handler.GetAllAdminAccountHandler)
-	app.Get("/:id", handler.GetByIdAdminAccountHandler)
-	app.Post("/", handler.CreateAdminAccountHandler)
-	app.Put("/:id", handler.UpdateAdminAccountHandler)
-	app.Delete("/:id", handler.DeleteAdminAccountHandler)
+	app.Get("/", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN", "CUSTOMER_SERVICE"), handler.GetAllAdminAccountHandler)
+	app.Get("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN", "CUSTOMER_SERVICE"), handler.GetByIdAdminAccountHandler)
+	app.Post("/", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.CreateAdminAccountHandler)
+	app.Put("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.UpdateAdminAccountHandler)
+	app.Delete("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.DeleteAdminAccountHandler)
 }

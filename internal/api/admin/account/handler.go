@@ -2,6 +2,8 @@ package account
 
 import (
 	"skripsi-be/internal/api/common/validation"
+	"skripsi-be/internal/audit"
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
 	"strings"
 
@@ -53,6 +55,8 @@ func (h AdminAccountHandlerStruct) CreateAdminAccountHandler(c *fiber.Ctx) error
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
 
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionCreate, audit.EntityAccount, area.ID, nil, area, nil)
+
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Create Area", area)
 }
 
@@ -72,10 +76,14 @@ func (h AdminAccountHandlerStruct) UpdateAdminAccountHandler(c *fiber.Ctx) error
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 	}
 
+	beforeSnapshot, _ := h.service.GetByIdAdminAccountService(IdAdminAccountRequest{Id: id})
+
 	area, err := h.service.UpdateAdminAccountService(*request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityAccount, area.ID, beforeSnapshot, area, nil)
 
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Update Area", area)
 }
@@ -88,10 +96,14 @@ func (h AdminAccountHandlerStruct) DeleteAdminAccountHandler(c *fiber.Ctx) error
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 	}
 
+	beforeSnapshot, _ := h.service.GetByIdAdminAccountService(*request)
+
 	area, err := h.service.DeleteAdminAccountService(*request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionDelete, audit.EntityAccount, request.Id, beforeSnapshot, nil, nil)
 
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Delete Area", area)
 

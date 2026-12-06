@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"skripsi-be/internal/audit"
 	"skripsi-be/internal/helpers"
 	"skripsi-be/internal/models/entities"
 	"strconv"
@@ -139,6 +140,7 @@ func (h *Handler) Create(c *fiber.Ctx) error {
 	if err != nil {
 		return helpers.ResponseUtils(c, 500, false, err.Error(), nil)
 	}
+	audit.RecordFromCtx(h.svc.repo.DB, c, audit.ActionCreate, audit.EntityWorkOrder, fmt.Sprintf("%d", out.ID), nil, out, map[string]any{"classification": classification})
 	return helpers.ResponseUtils(c, 201, true, "created", out)
 }
 
@@ -343,10 +345,15 @@ func (h *Handler) AssignTechnician(c *fiber.Ctx) error {
 		return helpers.ResponseUtils(c, 400, false, "ID tidak valid", nil)
 	}
 	// No longer require technician_id - assign to TECHNICIAN role in general
+	beforeTicket, _ := h.svc.repo.GetTicketByID(id)
 	out, err := h.svc.AssignTechnician(id)
 	if err != nil {
 		return helpers.ResponseUtils(c, 500, false, err.Error(), nil)
 	}
+	audit.RecordFromCtx(h.svc.repo.DB, c, audit.ActionUpdate, audit.EntityWorkOrder, fmt.Sprintf("%d", id),
+		map[string]any{"status": beforeTicket.Status, "assigned_to": beforeTicket.AssignedTo},
+		map[string]any{"status": out.Status, "assigned_to": out.AssignedTo},
+		map[string]any{"operation": "assign_technician"})
 	return helpers.ResponseUtils(c, 200, true, "ok", out)
 }
 
@@ -359,10 +366,15 @@ func (h *Handler) TechnicianResolve(c *fiber.Ctx) error {
 		Note string `json:"note"`
 	}
 	_ = c.BodyParser(&body)
+	beforeTicket, _ := h.svc.repo.GetTicketByID(id)
 	out, err := h.svc.TechnicianResolve(id, body.Note)
 	if err != nil {
 		return helpers.ResponseUtils(c, 500, false, err.Error(), nil)
 	}
+	audit.RecordFromCtx(h.svc.repo.DB, c, audit.ActionUpdate, audit.EntityWorkOrder, fmt.Sprintf("%d", id),
+		map[string]any{"status": beforeTicket.Status},
+		map[string]any{"status": out.Status, "note": body.Note},
+		map[string]any{"operation": "technician_resolve"})
 	return helpers.ResponseUtils(c, 200, true, "ok", out)
 }
 
@@ -377,10 +389,15 @@ func (h *Handler) CSResolve(c *fiber.Ctx) error {
 	if err := c.BodyParser(&body); err != nil {
 		return helpers.ResponseUtils(c, 400, false, err.Error(), nil)
 	}
+	beforeTicket, _ := h.svc.repo.GetTicketByID(id)
 	out, err := h.svc.CSResolve(id, body.Note)
 	if err != nil {
 		return helpers.ResponseUtils(c, 500, false, err.Error(), nil)
 	}
+	audit.RecordFromCtx(h.svc.repo.DB, c, audit.ActionUpdate, audit.EntityWorkOrder, fmt.Sprintf("%d", id),
+		map[string]any{"status": beforeTicket.Status},
+		map[string]any{"status": out.Status, "note": body.Note},
+		map[string]any{"operation": "cs_resolve"})
 	return helpers.ResponseUtils(c, 200, true, "ok", out)
 }
 
@@ -522,10 +539,15 @@ func (h *Handler) Accept(c *fiber.Ctx) error {
 	}
 	uidVal := c.Locals("user_id")
 	uid, _ := uidVal.(string)
+	beforeTicket, _ := h.svc.repo.GetTicketByID(id)
 	out, err := h.svc.AcceptTicket(id, uid)
 	if err != nil {
 		return helpers.ResponseUtils(c, 400, false, err.Error(), nil)
 	}
+	audit.RecordFromCtx(h.svc.repo.DB, c, audit.ActionUpdate, audit.EntityWorkOrder, fmt.Sprintf("%d", id),
+		map[string]any{"status": beforeTicket.Status, "assigned_to": beforeTicket.AssignedTo},
+		map[string]any{"status": out.Status, "assigned_to": out.AssignedTo},
+		map[string]any{"operation": "accept"})
 	return helpers.ResponseUtils(c, 200, true, "ok", out)
 }
 
@@ -613,10 +635,15 @@ func (h *Handler) VerifyAndClose(c *fiber.Ctx) error {
 	}
 	uidVal := c.Locals("user_id")
 	uid, _ := uidVal.(string)
+	beforeTicket, _ := h.svc.repo.GetTicketByID(id)
 	out, err := h.svc.VerifyAndClose(id, uid)
 	if err != nil {
 		return helpers.ResponseUtils(c, 400, false, err.Error(), nil)
 	}
+	audit.RecordFromCtx(h.svc.repo.DB, c, audit.ActionUpdate, audit.EntityWorkOrder, fmt.Sprintf("%d", id),
+		map[string]any{"status": beforeTicket.Status},
+		map[string]any{"status": out.Status, "verified_by": uid},
+		map[string]any{"operation": "verify_close"})
 	return helpers.ResponseUtils(c, 200, true, "ok", out)
 }
 

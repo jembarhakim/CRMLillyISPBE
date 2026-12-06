@@ -45,3 +45,26 @@ func TestInvoicePaymentLinkFallsBackWhenLinkIsEmpty(t *testing.T) {
 		t.Fatalf("invoicePaymentLink() = %q, want %q", got, want)
 	}
 }
+
+func TestPaymentConfirmedServiceActiveTemplateExistsAndRenders(t *testing.T) {
+	var found *entities.NotificationTemplate
+	for _, tpl := range DefaultTemplates() {
+		if tpl.Key == "payment_confirmed_service_active" {
+			copyTpl := tpl
+			found = &copyTpl
+			break
+		}
+	}
+	if found == nil {
+		t.Fatal("payment_confirmed_service_active template missing from DefaultTemplates()")
+	}
+	rendered := Render(found.Body, map[string]any{
+		"nama_pelanggan": "Budi",
+		"no_invoice":     "INV-123",
+		"total_tagihan":  "Rp150.000",
+	})
+	want := "Halo Budi, pembayaran tagihan INV-123 sebesar Rp150.000 telah kami terima. Layanan internet Anda telah aktif kembali. Terima kasih."
+	if rendered != want {
+		t.Fatalf("rendered = %q, want %q", rendered, want)
+	}
+}

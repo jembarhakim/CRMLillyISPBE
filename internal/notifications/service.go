@@ -71,6 +71,7 @@ func DefaultTemplates() []entities.NotificationTemplate {
 		{Key: "invoice_reminder_3_days", Name: "Pengingat tagihan H-3", Category: "invoice", Body: "Halo {{nama_pelanggan}}, tagihan {{no_invoice}} untuk {{paket}} sebesar {{total_tagihan}} akan jatuh tempo pada {{tanggal_jatuh_tempo}}. Bayar di {{link_pembayaran}}."},
 		{Key: "invoice_reminder_due_today", Name: "Pengingat tagihan jatuh tempo", Category: "invoice", Body: "Halo {{nama_pelanggan}}, tagihan {{no_invoice}} sebesar {{total_tagihan}} jatuh tempo hari ini. Rincian dan pembayaran: {{link_pembayaran}}."},
 		{Key: "invoice_reminder_overdue", Name: "Peringatan tagihan terlambat", Category: "invoice", Body: "Halo {{nama_pelanggan}}, tagihan {{no_invoice}} sebesar {{total_tagihan}} belum tercatat lunas dan telah melewati jatuh tempo. Silakan bayar di {{link_pembayaran}}."},
+		{Key: "payment_confirmed_service_active", Name: "Konfirmasi pembayaran & layanan aktif", Category: "invoice", Body: "Halo {{nama_pelanggan}}, pembayaran tagihan {{no_invoice}} sebesar {{total_tagihan}} telah kami terima. Layanan internet Anda telah aktif kembali. Terima kasih."},
 	}
 }
 
@@ -494,5 +495,37 @@ func (s *Service) Log(notificationID, status string, attempt int, details string
 func LogEnqueueError(err error, context string) {
 	if err != nil {
 		log.Printf("[notifications] %s: %v", context, err)
+	}
+}
+
+// QueuePaymentConfirmedServiceActive queues a deduplicated WhatsApp confirmation
+// telling the customer their payment succeeded and service is active again (PAY-06).
+func QueuePaymentConfirmedServiceActive(db *gorm.DB, invoice *entities.Invoice) {
+	if db == nil || invoice == nil || invoice.ID == "" {
+		return
+	}
+	var customer entities.Customer
+	if invoice.Customer != nil && invoice.Customer.Phone != "" {
+		customer = *invoice.Customer
+	} else if invoice.CustomerID != nil && *invoice.CustomerID != "" {
+		if err := db.First(&customer, "id = ?", *invoice.CustomerID).Error; err != nil {
+			log.Printf("[notifications] unable to load customer for paid invoice %s: %v", invoice.ID, err)
+			return
+		}
+	}
+	if strings.TrimSpace(customer.Phone) == "" {
+		return
+	}
+
+	service := NewService(db)
+	_ = service.SeedDefaultTemplates()
+	vars := map[string]any{
+		"nama_pelanggan": customer.Name,
+		"no_invoice":     invoice.ID,
+		"total_tagihan":  formatIDR(invoice.Amount),
+	}
+	dedupKey := fmt.Sprintf("invoice:%s:paid-active", invoice.ID)
+	if err := service.Enqueue(customer.Phone, "payment_confirmed_service_active", vars, dedupKey, ""); err != nil {
+		log.Printf("[notifications] payment active confirmation for invoice %s: %v", invoice.ID, err)
 	}
 }

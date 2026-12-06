@@ -2,6 +2,7 @@ package moota
 
 import (
 	"skripsi-be/internal/config/database"
+	"skripsi-be/internal/helpers"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -12,9 +13,12 @@ func WebhookMootaRoute(app fiber.Router) {
 	service := NewWebhookMootaService(repository)
 	handler := NewWebhookMootaHandler(service)
 
-	app.Get("/", handler.GetAllWebhookMootaHandler)
-	app.Get("/:id", handler.GetByIdWebhookMootaHandler)
+	// Webhook receiver for Moota bank mutations
 	app.Post("/", handler.CreateWebhookMootaHandler)
-	app.Put("/:id", handler.UpdateWebhookMootaHandler)
-	app.Delete("/:id", handler.DeleteWebhookMootaHandler)
+
+	// Administrative endpoints protected by staff RBAC
+	app.Get("/", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN"), handler.GetAllWebhookMootaHandler)
+	app.Get("/:id", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN"), handler.GetByIdWebhookMootaHandler)
+	app.Put("/:id", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.UpdateWebhookMootaHandler)
+	app.Delete("/:id", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.DeleteWebhookMootaHandler)
 }

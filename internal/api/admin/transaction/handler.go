@@ -2,6 +2,8 @@ package transaction
 
 import (
 	"skripsi-be/internal/api/common/validation"
+	"skripsi-be/internal/audit"
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
 	"strings"
 
@@ -53,6 +55,8 @@ func (h AdminTransactionHandlerStruct) CreateAdminTransactionHandlerStruct(c *fi
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), "")
 	}
 
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionCreate, audit.EntityTransaction, transaction.ID, nil, transaction, nil)
+
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "", transaction)
 }
 
@@ -66,10 +70,14 @@ func (h AdminTransactionHandlerStruct) UpdateAdminTransactionHandlerStruct(c *fi
 	if errValidation != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), "")
 	}
+	beforeSnapshot, _ := h.service.GetByIdAdminTransactionService(IdAdminTransactionRequest{Id: request.Id})
+
 	transaction, err := h.service.UpdateAdminTransactionService(request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), "")
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityTransaction, transaction.ID, beforeSnapshot, transaction, nil)
 
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "", transaction)
 }
@@ -84,10 +92,14 @@ func (h AdminTransactionHandlerStruct) DeleteAdminTransactionHandlerStruct(c *fi
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), "")
 	}
 
+	beforeSnapshot, _ := h.service.GetByIdAdminTransactionService(request)
+
 	transaction, err := h.service.DeleteAdminTransactionService(request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), "")
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionDelete, audit.EntityTransaction, request.Id, beforeSnapshot, nil, nil)
 
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "", transaction)
 }

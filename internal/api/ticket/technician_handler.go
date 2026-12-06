@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"os"
 	"path/filepath"
+	"skripsi-be/internal/audit"
 	"skripsi-be/internal/helpers"
 	"skripsi-be/internal/models/entities"
 	"strconv"
@@ -232,12 +233,17 @@ func (h *Handler) MarkTechnicianJobCompleted(c *fiber.Ctx) error {
 		return helpers.ResponseUtils(c, 400, false, err.Error(), nil)
 	}
 
+	beforeTicket, _ := h.svc.repo.GetTicketByID(id)
 	if err := h.svc.MarkTechnicianJobCompleted(id); err != nil {
 		return helpers.ResponseUtils(c, 400, false, err.Error(), nil)
 	}
 
 	// Return updated ticket so clients can refresh UI status
 	ticket, _ := h.svc.repo.GetTicketByID(id)
+	audit.RecordFromCtx(h.svc.repo.DB, c, audit.ActionUpdate, audit.EntityWorkOrder, fmt.Sprintf("%d", id),
+		map[string]any{"status": beforeTicket.Status, "technician_completed": beforeTicket.TechnicianCompleted},
+		map[string]any{"status": ticket.Status, "technician_completed": ticket.TechnicianCompleted},
+		map[string]any{"operation": "technician_job_completed"})
 	return helpers.ResponseUtils(c, 200, true, "technician job marked as completed", ticket)
 }
 

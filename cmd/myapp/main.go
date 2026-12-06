@@ -49,7 +49,13 @@ func main() {
 	slog.SetDefault(logger)
 
 	database.GetDB()
-	database.AutoMigrate()
+	if err := database.AutoMigrate(); err != nil {
+		if strings.EqualFold(strings.TrimSpace(os.Getenv("MIGRATION_FAIL_FAST")), "false") {
+			log.Printf("[migration] WARNING: startup migration error (ignored because MIGRATION_FAIL_FAST=false): %v", err)
+		} else {
+			log.Fatalf("[migration] startup migration failed: %v", err)
+		}
+	}
 	app := fiber.New(fiber.Config{
 		JSONEncoder:  json.Marshal,
 		JSONDecoder:  json.Unmarshal,

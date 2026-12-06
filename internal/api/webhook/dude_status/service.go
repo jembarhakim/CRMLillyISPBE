@@ -15,6 +15,9 @@ import (
 
 var ErrInvalidStatus = errors.New("device_name, ip_address, and status are required")
 var ErrInvalidDeviceDetails = errors.New("latitude and longitude must both be valid coordinates")
+var ErrInvalidDeviceName = errors.New("display_name must be at most 255 characters")
+var ErrMapNameRequired = errors.New("map name is required")
+var ErrMapNotFound = errors.New("network map not found")
 
 type StatusBroadcaster interface {
 	Broadcast(DeviceStatus) error
@@ -26,6 +29,7 @@ type Service struct {
 	pingMu      sync.Mutex
 	pingState   PingJobStatus
 	pingHost    func(string) (bool, error)
+	syncStartMu sync.Mutex
 	syncMu      sync.Mutex
 	syncState   RouterOSSyncStatus
 }
@@ -55,6 +59,22 @@ func (s *Service) ReceiveStatus(status DeviceStatus) error {
 
 func (s *Service) ListDevices() ([]entities.DudeDeviceStatus, error) {
 	return s.repository.List()
+}
+
+func (s *Service) DeleteMap(mapName string) (int64, error) {
+	mapName = strings.TrimSpace(mapName)
+	if mapName == "" {
+		return 0, ErrMapNameRequired
+	}
+
+	deleted, err := s.repository.DeleteMap(mapName)
+	if err != nil {
+		return 0, err
+	}
+	if deleted == 0 {
+		return 0, ErrMapNotFound
+	}
+	return deleted, nil
 }
 
 func (s *Service) PreviewCSV(reader io.Reader) (CSVPreview, error) {
@@ -138,6 +158,13 @@ func (s *Service) ImportCSV(reader io.Reader, mapName string) (CSVImportResult, 
 }
 
 func (s *Service) UpdateDeviceDetails(id string, details UpdateDeviceDetailsRequest) (entities.DudeDeviceStatus, error) {
+	if details.DisplayName != nil {
+		displayName := strings.TrimSpace(*details.DisplayName)
+		if len([]rune(displayName)) > 255 {
+			return entities.DudeDeviceStatus{}, ErrInvalidDeviceName
+		}
+		details.DisplayName = &displayName
+	}
 	details.UserName = strings.TrimSpace(details.UserName)
 	details.UserPhone = strings.TrimSpace(details.UserPhone)
 	details.Address = strings.TrimSpace(details.Address)

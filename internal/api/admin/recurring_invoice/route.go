@@ -19,13 +19,13 @@ func AdminRecurringInvoiceRoute(app fiber.Router) {
 
 	// Protected routes (auth required)
 	app.Use(helpers.VerifyToken)
-	app.Get("/", handler.GetAllRecurringInvoicesHandler)
-	app.Post("/", handler.CreateRecurringInvoiceHandler)
-	app.Put("/:id", handler.UpdateRecurringInvoiceHandler)
-	app.Put("/:id/status", handler.UpdateRecurringInvoiceStatusHandler)
-	app.Post("/:id/generate", handler.GenerateInvoiceFromRecurringHandler)
-	app.Delete("/:id", handler.DeleteRecurringInvoiceHandler)
+	app.Get("/", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN", "CUSTOMER_SERVICE"), handler.GetAllRecurringInvoicesHandler)
+	app.Post("/", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.CreateRecurringInvoiceHandler)
+	app.Put("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.UpdateRecurringInvoiceHandler)
+	app.Put("/:id/status", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.UpdateRecurringInvoiceStatusHandler)
+	app.Post("/:id/generate", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.GenerateInvoiceFromRecurringHandler)
+	app.Delete("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.DeleteRecurringInvoiceHandler)
 
 	// Manual batch trigger
-	app.Post("/run-due", handler.RunDueHandler)
+	app.Post("/run-due", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.RunDueHandler)
 }

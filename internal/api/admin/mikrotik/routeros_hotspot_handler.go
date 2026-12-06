@@ -6,6 +6,8 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"skripsi-be/internal/audit"
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
 	"skripsi-be/internal/services"
 
@@ -106,6 +108,10 @@ func (h *RouterOSHandler) SetHotspotDeviceBindingType(c *fiber.Ctx) error {
 	if err := client.SetHotspotDeviceBindingType(req.Address, req.Type); err != nil {
 		return helpers.ResponseUtils(c, http.StatusBadGateway, false, "Failed to update device isolation: "+err.Error(), nil)
 	}
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityServiceStatus, req.Address,
+		nil,
+		map[string]any{"address": req.Address, "binding_type": strings.ToLower(strings.TrimSpace(req.Type))},
+		map[string]any{"operation": "hotspot_device_binding"})
 	return helpers.ResponseUtils(c, http.StatusOK, true, "Device isolation updated", fiber.Map{
 		"address": req.Address,
 		"type":    strings.ToLower(strings.TrimSpace(req.Type)),
@@ -183,6 +189,10 @@ func (h *RouterOSHandler) KickHotspotUser(c *fiber.Ctx) error {
 	if err != nil {
 		return helpers.ResponseUtils(c, http.StatusBadGateway, false, "Failed to disconnect Hotspot user: "+err.Error(), nil)
 	}
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityServiceStatus, name,
+		nil,
+		map[string]any{"hotspot_user": name, "sessions_kicked": kicked},
+		map[string]any{"operation": "kick_hotspot_user"})
 	return helpers.ResponseUtils(c, http.StatusOK, true, "Hotspot sessions disconnected", fiber.Map{
 		"name":            name,
 		"sessions_kicked": kicked,

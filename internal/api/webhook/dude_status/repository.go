@@ -14,7 +14,9 @@ type StatusRepository interface {
 	Upsert(DeviceStatus) error
 	List() ([]entities.DudeDeviceStatus, error)
 	ListImported() ([]entities.DudeDeviceStatus, error)
+	SyncDeviceNames(map[string]string) (int, error)
 	ImportDevices([]entities.DudeDeviceStatus) (ImportResult, error)
+	DeleteMap(string) (int64, error)
 	UpdateDetails(string, UpdateDeviceDetailsRequest) (entities.DudeDeviceStatus, error)
 }
 
@@ -97,6 +99,33 @@ func (r *gormStatusRepository) ListImported() ([]entities.DudeDeviceStatus, erro
 	return devices, err
 }
 
+func (r *gormStatusRepository) SyncDeviceNames(namesByIP map[string]string) (int, error) {
+	if len(namesByIP) == 0 {
+		return 0, nil
+	}
+
+	updated := 0
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var devices []entities.DudeDeviceStatus
+		if err := tx.Where("map_name <> ''").Find(&devices).Error; err != nil {
+			return err
+		}
+		for i := range devices {
+			ip := normalizeRouterOSDeviceAddress(devices[i].IPAddress)
+			name, exists := namesByIP[ip]
+			if !exists || devices[i].Name == name {
+				continue
+			}
+			if err := tx.Model(&devices[i]).Update("name", name).Error; err != nil {
+				return err
+			}
+			updated++
+		}
+		return nil
+	})
+	return updated, err
+}
+
 func (r *gormStatusRepository) ImportDevices(devices []entities.DudeDeviceStatus) (ImportResult, error) {
 	result := ImportResult{Total: len(devices)}
 	if len(devices) == 0 {
@@ -131,7 +160,7 @@ func (r *gormStatusRepository) ImportDevices(devices []entities.DudeDeviceStatus
 				now,
 			)
 		}
-		return tx.Clauses(clause.OnConflict{
+		if err := tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "ip_address"}},
 			DoUpdates: clause.AssignmentColumns([]string{
 				"name",
@@ -141,9 +170,21 @@ func (r *gormStatusRepository) ImportDevices(devices []entities.DudeDeviceStatus
 				"last_down_at",
 				"updated_at",
 			}),
-		}).Create(&devices).Error
+		}).Create(&devices).Error; err != nil {
+			return err
+		}
+		if mapName := strings.TrimSpace(devices[0].MapName); mapName != "" {
+			return tx.Where("map_name = ? AND ip_address NOT IN ?", mapName, addresses).
+				Delete(&entities.DudeDeviceStatus{}).Error
+		}
+		return nil
 	})
 	return result, err
+}
+
+func (r *gormStatusRepository) DeleteMap(mapName string) (int64, error) {
+	result := r.db.Where("map_name = ?", mapName).Delete(&entities.DudeDeviceStatus{})
+	return result.RowsAffected, result.Error
 }
 
 func lastDownAtForImport(status, previousStatus string, previousLastDownAt *time.Time, now time.Time) *time.Time {
@@ -165,14 +206,18 @@ func (r *gormStatusRepository) UpdateDetails(id string, details UpdateDeviceDeta
 		return device, err
 	}
 
-	err := r.db.Model(&device).Updates(map[string]interface{}{
+	updates := map[string]interface{}{
 		"user_name":  details.UserName,
 		"user_phone": details.UserPhone,
 		"address":    details.Address,
 		"notes":      details.Notes,
 		"latitude":   details.Latitude,
 		"longitude":  details.Longitude,
-	}).Error
+	}
+	if details.DisplayName != nil {
+		updates["display_name"] = *details.DisplayName
+	}
+	err := r.db.Model(&device).Updates(updates).Error
 	if err != nil {
 		return device, err
 	}

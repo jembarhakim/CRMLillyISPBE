@@ -7,6 +7,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"skripsi-be/internal/api/common/validation"
+	"skripsi-be/internal/audit"
 	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
 	"skripsi-be/internal/models/entities"
@@ -57,6 +58,8 @@ func (h AdminInvoiceHandlerStruct) CreateAdminInvoiceHandler(c *fiber.Ctx) error
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
 
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionCreate, audit.EntityInvoice, area.ID, nil, area, nil)
+
 	// If backend attached warning/error context (e.g., Mikrotik scheduler not found), surface as HTTP 400
 	if area.Link != "" && (strings.Contains(area.Link, "MikroTik") || strings.Contains(strings.ToLower(area.Link), "scheduler")) {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, area.Link, area)
@@ -81,10 +84,14 @@ func (h AdminInvoiceHandlerStruct) UpdateAdminInvoiceHandler(c *fiber.Ctx) error
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 	}
 
+	beforeSnapshot, _ := h.service.GetByIdAdminInvoiceService(IdAdminInvoiceRequest{Id: id})
+
 	area, err := h.service.UpdateAdminInvoiceService(*request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityInvoice, area.ID, beforeSnapshot, area, nil)
 
 	if area.Link != "" && (strings.Contains(area.Link, "MikroTik") || strings.Contains(strings.ToLower(area.Link), "scheduler")) {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, area.Link, area)
@@ -109,10 +116,17 @@ func (h AdminInvoiceHandlerStruct) UpdateStatusAdminInvoiceHandler(c *fiber.Ctx)
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 	}
 
+	beforeSnapshot, _ := h.service.GetByIdAdminInvoiceService(IdAdminInvoiceRequest{Id: id})
+
 	area, err := h.service.UpdateStatusAdminInvoiceService(*request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityInvoice, area.ID,
+		map[string]any{"status": beforeSnapshot.Status, "amount": beforeSnapshot.Amount},
+		map[string]any{"status": area.Status, "amount": area.Amount, "method": request.Method, "account_id": request.AccountID},
+		map[string]any{"operation": "update_status"})
 
 	if area.Link != "" && (strings.Contains(area.Link, "MikroTik") || strings.Contains(strings.ToLower(area.Link), "scheduler")) {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, area.Link, area)
@@ -129,10 +143,14 @@ func (h AdminInvoiceHandlerStruct) DeleteAdminInvoiceHandler(c *fiber.Ctx) error
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 	}
 
+	beforeSnapshot, _ := h.service.GetByIdAdminInvoiceService(*request)
+
 	area, err := h.service.DeleteAdminInvoiceService(*request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionDelete, audit.EntityInvoice, request.Id, beforeSnapshot, nil, nil)
 
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Delete Invoice", area)
 
@@ -152,10 +170,17 @@ func (h AdminInvoiceHandlerStruct) ProcessPartialPaymentHandler(c *fiber.Ctx) er
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 	}
 
+	beforeSnapshot, _ := h.service.GetByIdAdminInvoiceService(IdAdminInvoiceRequest{Id: request.Id})
+
 	invoice, err := h.service.ProcessPartialPaymentService(*request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityInvoice, invoice.ID,
+		map[string]any{"status": beforeSnapshot.Status, "amount": beforeSnapshot.Amount},
+		map[string]any{"status": invoice.Status, "partial_payment_amount": request.Amount, "reason": request.Reason},
+		map[string]any{"operation": "partial_payment"})
 
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Partial payment processed successfully", invoice)
 }

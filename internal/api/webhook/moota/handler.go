@@ -1,9 +1,11 @@
 package moota
 
 import (
+	"os"
+	"strings"
+
 	"skripsi-be/internal/api/common/validation"
 	"skripsi-be/internal/helpers"
-	"strings"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -25,8 +27,7 @@ func (h WebhookMootaHandlerStruct) GetAllWebhookMootaHandler(c *fiber.Ctx) error
 }
 
 func (h WebhookMootaHandlerStruct) GetByIdWebhookMootaHandler(c *fiber.Ctx) error {
-	request := IdWebhookMootaRequest{}
-	request.Id = c.Params("id")
+	request := IdWebhookMootaRequest{Id: c.Params("id")}
 	areas, err := h.service.GetByIdWebhookMootaService(request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
@@ -36,65 +37,53 @@ func (h WebhookMootaHandlerStruct) GetByIdWebhookMootaHandler(c *fiber.Ctx) erro
 
 func (h WebhookMootaHandlerStruct) CreateWebhookMootaHandler(c *fiber.Ctx) error {
 	request := []CreateWebhookMootaRequest{}
-	err := c.BodyParser(&request)
-
-	if err != nil {
+	if err := c.BodyParser(&request); err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
 
+	secret := strings.TrimSpace(os.Getenv("MOOTA_WEBHOOK_SECRET"))
+	if !VerifyMootaSignature(c.Body(), c.Get("Signature"), request, secret) {
+		return helpers.ResponseUtils(c, fiber.StatusUnauthorized, false, ErrInvalidMootaSignature.Error(), nil)
+	}
+
 	for _, vrequest := range request {
-		errValidation := validation.ValidationRequest(&vrequest)
-		if errValidation != nil {
+		if errValidation := validation.ValidationRequest(&vrequest); errValidation != nil {
 			return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 		}
 	}
 
-	area, err := h.service.CreateWebhookMootaService(request)
-
+	summary, err := h.service.CreateWebhookMootaService(request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
 
-	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Create Area", area)
+	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Moota mutations processed", summary)
 }
 
 func (h WebhookMootaHandlerStruct) UpdateWebhookMootaHandler(c *fiber.Ctx) error {
-
 	request := &UpdateWebhookMootaRequest{}
-
-	id := c.Params("id")
-	err := c.BodyParser(request)
-	request.Id = id
-	if err != nil {
+	request.Id = c.Params("id")
+	if err := c.BodyParser(request); err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
-
-	errValidation := validation.ValidationRequest(request)
-	if errValidation != nil {
+	if errValidation := validation.ValidationRequest(request); errValidation != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 	}
-
 	area, err := h.service.UpdateWebhookMootaService(*request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
-
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Update Area", area)
 }
 
 func (h WebhookMootaHandlerStruct) DeleteWebhookMootaHandler(c *fiber.Ctx) error {
-	request := &IdWebhookMootaRequest{}
-	request.Id = c.Params("id")
-	errValidation := validation.ValidationRequest(request)
-	if errValidation != nil {
+	request := &IdWebhookMootaRequest{Id: c.Params("id")}
+	if errValidation := validation.ValidationRequest(request); errValidation != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 	}
-
 	area, err := h.service.DeleteWebhookMootaService(*request)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
-
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Delete Area", area)
-
 }

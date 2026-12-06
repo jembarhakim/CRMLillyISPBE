@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"skripsi-be/internal/audit"
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
 	"skripsi-be/internal/services"
 
@@ -185,6 +187,11 @@ func (h *MikroTikHandler) SetHotspotIPBindingType(c *fiber.Ctx) error {
 	if err != nil {
 		return helpers.ResponseUtils(c, http.StatusInternalServerError, false, "Failed to set IP binding type: "+err.Error(), nil)
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityServiceStatus, req.MacAddress,
+		nil,
+		map[string]any{"mac_address": req.MacAddress, "binding_type": req.Type},
+		map[string]any{"operation": "hotspot_ip_binding"})
 
 	return helpers.ResponseUtils(c, http.StatusOK, true, "IP binding type updated successfully", map[string]interface{}{
 		"mac_address": req.MacAddress,

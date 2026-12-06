@@ -14,9 +14,9 @@ func AdminRoleRoute(app fiber.Router) {
 	handler := NewAdminRoleHandler(service)
 
 	app.Use(helpers.VerifyToken)
-	app.Get("/", handler.GetAllAdminRoleHandler)
-	app.Get("/:id", handler.GetByIdAdminRoleHandler)
-	app.Post("/", handler.CreateAdminRoleHandler)
-	app.Put("/:id", handler.UpdateAdminRoleHandler)
-	app.Delete("/:id", handler.DeleteAdminRoleHandler)
+	app.Get("/", helpers.RequireRoles("SUPERADMIN", "MANAJEMEN"), handler.GetAllAdminRoleHandler)
+	app.Get("/:id", helpers.RequireRoles("SUPERADMIN", "MANAJEMEN"), handler.GetByIdAdminRoleHandler)
+	app.Post("/", helpers.RequireRoles("SUPERADMIN"), handler.CreateAdminRoleHandler)
+	app.Put("/:id", helpers.RequireRoles("SUPERADMIN"), handler.UpdateAdminRoleHandler)
+	app.Delete("/:id", helpers.RequireRoles("SUPERADMIN"), handler.DeleteAdminRoleHandler)
 }

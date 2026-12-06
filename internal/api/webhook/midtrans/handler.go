@@ -1,6 +1,8 @@
 package midtrans
 
 import (
+	"errors"
+
 	"skripsi-be/internal/helpers"
 
 	"github.com/gofiber/fiber/v2"
@@ -28,9 +30,19 @@ func (h WebhookMidtransHandlerStruct) ReceivedWebhookMidtransHandler(c *fiber.Ct
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
 
-	err := h.service.ReceivedWebhookMidtransService(request)
+	result, err := h.service.ReceivedWebhookMidtransService(request)
 	if err != nil {
-		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
+		switch {
+		case errors.Is(err, ErrInvalidSignature):
+			return helpers.ResponseUtils(c, fiber.StatusUnauthorized, false, err.Error(), nil)
+		case errors.Is(err, ErrMisconfigured):
+			return helpers.ResponseUtils(c, fiber.StatusInternalServerError, false, err.Error(), nil)
+		default:
+			return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
+		}
 	}
-	return helpers.ResponseUtils(c, fiber.StatusOK, true, "", "Webhook Received")
+	if result.AlreadyProcessed {
+		return helpers.ResponseUtils(c, fiber.StatusOK, true, "Webhook already processed (idempotent)", result)
+	}
+	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Webhook Received", result)
 }

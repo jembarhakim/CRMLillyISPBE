@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
+	"strings"
 	"time"
 
 	"skripsi-be/internal/models/entities"
@@ -24,6 +26,7 @@ type RouterOSSyncStatus struct {
 	Up              int       `json:"up"`
 	Down            int       `json:"down"`
 	Failed          int       `json:"failed"`
+	NamesUpdated    int       `json:"names_updated"`
 	LastStartedAt   time.Time `json:"last_started_at,omitempty"`
 	LastFinishedAt  time.Time `json:"last_finished_at,omitempty"`
 	LastError       string    `json:"last_error,omitempty"`
@@ -36,6 +39,9 @@ func (s *Service) RouterOSSyncStatus() RouterOSSyncStatus {
 }
 
 func (s *Service) StartRouterOSSync(client *services.RouterOSAPI) (RouterOSSyncStatus, error) {
+	s.syncStartMu.Lock()
+	defer s.syncStartMu.Unlock()
+
 	if client == nil {
 		return RouterOSSyncStatus{}, ErrRouterOSNotConnected
 	}
@@ -43,9 +49,35 @@ func (s *Service) StartRouterOSSync(client *services.RouterOSAPI) (RouterOSSyncS
 		return RouterOSSyncStatus{}, fmt.Errorf("%w: %v", ErrRouterOSNotConnected, err)
 	}
 
+	s.syncMu.Lock()
+	if s.syncState.Running {
+		state := s.syncState
+		s.syncMu.Unlock()
+		return state, ErrRouterOSSyncRunning
+	}
+	s.syncMu.Unlock()
+
 	devices, err := s.repository.ListImported()
 	if err != nil {
 		return RouterOSSyncStatus{}, fmt.Errorf("list imported devices for RouterOS sync: %w", err)
+	}
+	if len(devices) == 0 {
+		return RouterOSSyncStatus{}, ErrNoPingTargets
+	}
+
+	records, namesErr := client.Command("/dude/device/print", "=.proplist=.id,name,address,addresses")
+	namesUpdated := 0
+	if namesErr == nil {
+		namesUpdated, namesErr = s.syncDeviceNames(records)
+	}
+	if namesErr != nil {
+		namesErr = fmt.Errorf("refresh The Dude device names: %w", namesErr)
+		log.Printf("[dude-sync] %v", namesErr)
+	}
+
+	devices, err = s.repository.ListImported()
+	if err != nil {
+		return RouterOSSyncStatus{}, fmt.Errorf("reload imported devices after name sync: %w", err)
 	}
 	if len(devices) == 0 {
 		return RouterOSSyncStatus{}, ErrNoPingTargets
@@ -61,11 +93,49 @@ func (s *Service) StartRouterOSSync(client *services.RouterOSAPI) (RouterOSSyncS
 		Running:         true,
 		IntervalSeconds: s.syncState.IntervalSeconds,
 		Total:           len(devices),
+		NamesUpdated:    namesUpdated,
 		LastStartedAt:   time.Now(),
 	}
+	if namesErr != nil {
+		s.syncState.LastError = namesErr.Error()
+	}
 	state := s.syncState
-	go s.runRouterOSSync(client, devices)
+	go s.runRouterOSSync(client, devices, namesErr)
 	return state, nil
+}
+
+func (s *Service) syncDeviceNames(records []map[string]string) (int, error) {
+	namesByIP := make(map[string]string)
+	for _, record := range records {
+		name := strings.TrimSpace(record["name"])
+		if name == "" {
+			name = strings.TrimSpace(record["device-name"])
+		}
+		if name == "" {
+			continue
+		}
+		for _, field := range []string{"address", "addresses", "ip-address", "host", "ip"} {
+			for _, address := range strings.FieldsFunc(record[field], func(r rune) bool {
+				return r == ',' || r == ';' || r == '\n' || r == '\r'
+			}) {
+				if ip := normalizeRouterOSDeviceAddress(address); ip != "" {
+					namesByIP[ip] = name
+				}
+			}
+		}
+	}
+	return s.repository.SyncDeviceNames(namesByIP)
+}
+
+func normalizeRouterOSDeviceAddress(address string) string {
+	address = strings.Trim(strings.TrimSpace(address), "[]")
+	if ip := net.ParseIP(address); ip != nil {
+		return ip.String()
+	}
+	if _, network, err := net.ParseCIDR(address); err == nil {
+		return network.IP.String()
+	}
+	return ""
 }
 
 func (s *Service) StartRouterOSSyncLoop(interval time.Duration, clientProvider func() *services.RouterOSAPI) {
@@ -103,8 +173,7 @@ func (s *Service) startScheduledRouterOSSync(clientProvider func() *services.Rou
 	}
 }
 
-func (s *Service) runRouterOSSync(client *services.RouterOSAPI, devices []entities.DudeDeviceStatus) {
-	var firstErr error
+func (s *Service) runRouterOSSync(client *services.RouterOSAPI, devices []entities.DudeDeviceStatus, firstErr error) {
 	for _, device := range devices {
 		alive, err := client.Ping(device.IPAddress)
 		if err != nil {

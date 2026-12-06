@@ -14,10 +14,10 @@ func AdminTrasactionRoute(app fiber.Router) {
 	handler := NewAdminTransactionHandler(service)
 
 	app.Use(helpers.VerifyToken)
-	app.Get("/", handler.GetAllAdminTransactionHandlerStruct)
-	app.Get("/:id", handler.GetByIdAdminTransactionHandlerStruct)
-	app.Get("/:id/sync", handler.SyncAdminTransactionHandlerStruct)
-	app.Post("/", handler.CreateAdminTransactionHandlerStruct)
-	app.Put("/:id", handler.UpdateAdminTransactionHandlerStruct)
-	app.Delete("/:id", handler.DeleteAdminTransactionHandlerStruct)
+	app.Get("/", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN", "CUSTOMER_SERVICE"), handler.GetAllAdminTransactionHandlerStruct)
+	app.Get("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN", "CUSTOMER_SERVICE"), handler.GetByIdAdminTransactionHandlerStruct)
+	app.Get("/:id/sync", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.SyncAdminTransactionHandlerStruct)
+	app.Post("/", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.CreateAdminTransactionHandlerStruct)
+	app.Put("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.UpdateAdminTransactionHandlerStruct)
+	app.Delete("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.DeleteAdminTransactionHandlerStruct)
 }

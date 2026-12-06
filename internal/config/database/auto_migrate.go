@@ -1,6 +1,7 @@
 package database
 
 import (
+	"fmt"
 	"log"
 	"strings"
 
@@ -9,11 +10,11 @@ import (
 	"gorm.io/gorm"
 )
 
-func AutoMigrate() {
+func AutoMigrate() error {
 	db := GetDB()
 	if db == nil {
 		log.Println("Database connection is nil; skipping AutoMigrate")
-		return
+		return fmt.Errorf("database connection is nil")
 	}
 
 	models := []interface{}{
@@ -51,6 +52,8 @@ func AutoMigrate() {
 		&entities.TicketStep{},
 		&entities.TicketStepImage{},
 		&entities.TechnicianStep{},
+		&entities.TicketTechnicianStep{},
+		&entities.SparePart{},
 		&entities.TechnicianTeamMember{},
 		&entities.TicketClassification{},
 		&entities.TroubleTypeRow{},
@@ -109,6 +112,7 @@ func AutoMigrate() {
 		&entities.Areas{},
 		&entities.Products{},
 		&entities.Log{},
+		&entities.AuditLog{},
 		&entities.Image{},
 		&entities.Transaction{},
 		&entities.Transfers{},
@@ -144,8 +148,61 @@ func AutoMigrate() {
 			}
 		}
 	}
+	if db.Migrator().HasTable(&entities.Invoice{}) {
+		if !db.Migrator().HasColumn(&entities.Invoice{}, "PaidAt") {
+			if err := db.Migrator().AddColumn(&entities.Invoice{}, "PaidAt"); err != nil {
+				log.Printf("Failed to add paid_at column to invoices table: %v", err)
+			}
+		}
+	}
+	if db.Migrator().HasTable(&entities.Transaction{}) {
+		if !db.Migrator().HasColumn(&entities.Transaction{}, "ExternalRef") {
+			if err := db.Migrator().AddColumn(&entities.Transaction{}, "ExternalRef"); err != nil {
+				log.Printf("Failed to add external_ref column to transactions table: %v", err)
+			}
+		}
+		if !db.Migrator().HasIndex(&entities.Transaction{}, "idx_transactions_external_ref") {
+			if err := db.Migrator().CreateIndex(&entities.Transaction{}, "idx_transactions_external_ref"); err != nil {
+				log.Printf("Failed to create idx_transactions_external_ref index: %v", err)
+			}
+		}
+	}
+
+	if err := RunEmbeddedSQLMigrations(db); err != nil {
+		return err
+	}
+
+	seedDefaultRoles(db)
 
 	log.Println("Schema verification complete")
+	return nil
+}
+
+func seedDefaultRoles(db *gorm.DB) {
+	if !db.Migrator().HasTable(&entities.Role{}) {
+		return
+	}
+	requiredRoles := []string{
+		"SUPERADMIN",
+		"CUSTOMER_SERVICE",
+		"NOC",
+		"TECHNICIAN",
+		"FINANCE",
+		"MANAJEMEN",
+	}
+	for _, roleName := range requiredRoles {
+		var count int64
+		if err := db.Model(&entities.Role{}).Where("UPPER(name) = ?", roleName).Count(&count).Error; err != nil {
+			log.Printf("Failed to check role %s: %v", roleName, err)
+			continue
+		}
+		if count == 0 {
+			role := entities.Role{Name: roleName}
+			if err := db.Create(&role).Error; err != nil {
+				log.Printf("Failed to seed role %s: %v", roleName, err)
+			}
+		}
+	}
 }
 
 func migrateInvoiceStatusColumn(db *gorm.DB) {

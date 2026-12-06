@@ -20,7 +20,7 @@ Status perangkat disimpan pada tabel `dude_device_statuses`; data dengan IP yang
 
 Export the desired network map from The Dude as CSV and import it from the CRM **Monitoring Jaringan** page. The CSV must contain `Name`, `Addresses`, and `Maps` columns; `Flag` is used as the initial status when present. Select a map during preview. Only valid IP addresses in that map are imported. Re-importing updates the existing device matched by IP and preserves CRM contact/location fields.
 
-The backend starts a RouterOS API status synchronization loop automatically. It checks imported devices through the connected router's `/ping` command every 60 seconds; the first check runs shortly after startup. `/api/admin/dude-devices/sync` reports its status, and an admin can POST to the same route to start a check immediately. A probe/API/database failure is counted as failed and does not change the stored status to `down`. The RouterOS API account needs the `api`, `read`, `dude`, and `test` policies. The router must be able to route to the imported device networks. Devices that block ICMP may require The Dude webhook method instead.
+The backend starts a RouterOS API synchronization loop automatically. Every 60 seconds it reads `/dude/device/print` and refreshes imported device names by matching IP address, then checks status through the connected router's `/ping` command; the first check runs shortly after startup. This makes renamed devices in The Dude appear in Network Maps without re-importing the CSV. Map membership and added CRM details remain as imported/edited in the CRM. `/api/admin/dude-devices/sync` reports its status, and an admin can POST to the same route to start a check immediately. A probe/API/database failure is counted as failed and does not change the stored status to `down`. The RouterOS API account needs the `api`, `read`, `dude`, and `test` policies. The router must be able to route to the imported device networks. Devices that block ICMP may require The Dude webhook method instead.
 
 CSV endpoints (admin token required):
 
@@ -38,7 +38,7 @@ Setelah perangkat mengirim notifikasi status untuk pertama kalinya, perangkat mu
 API dashboard yang digunakan:
 
 - `GET /api/admin/dude-devices` — daftar router yang sudah menerima webhook.
-- `PUT /api/admin/dude-devices/:id` — simpan informasi pengguna dan koordinat lokasi; perlu token admin/customer service.
+- `PUT /api/admin/dude-devices/:id` — simpan nama tampilan lokal, informasi pengguna, catatan, dan koordinat lokasi; nama asli tetap mengikuti The Dude. Perlu token admin/customer service.
 - `POST /api/admin/dude-devices/ping-all` — mulai pemeriksaan ICMP paralel untuk IP yang sudah terdaftar; perlu token SUPERADMIN.
 - `GET /api/admin/dude-devices/ping-all` — baca progres pemeriksaan ping yang sedang berjalan.
 

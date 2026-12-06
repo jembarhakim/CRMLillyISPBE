@@ -138,6 +138,7 @@ const (
 	RoleTechnician      UserRole = "TECHNICIAN"
 	RoleFinance         UserRole = "FINANCE"
 	RoleCustomerService UserRole = "CUSTOMER_SERVICE"
+	RoleManagement      UserRole = "MANAJEMEN"
 )
 
 // Accounts model
@@ -403,6 +404,7 @@ type Transaction struct {
 	Amount      int64                 `json:"amount" gorm:"column:amount;type:bigint"`
 	Category    string                `json:"category" gorm:"column:category;type:varchar(191)"`
 	Method      string                `json:"method" gorm:"column:method;type:varchar(191)"`
+	ExternalRef *string               `json:"external_ref,omitempty" gorm:"column:external_ref;type:varchar(191);uniqueIndex:idx_transactions_external_ref"`
 	CreatedAt   time.Time             `json:"createdAt" gorm:"column:createdAt;default:CURRENT_TIMESTAMP(3)"`
 	UpdatedAt   time.Time             `json:"updatedAt" gorm:"column:updatedAt;type:datetime"`
 	Account     Accounts              `json:"account" gorm:"foreignKey:AccountID;constraint:OnUpdate:RESTRICT"`
@@ -549,6 +551,7 @@ type Invoice struct {
 	Status        InvoiceStatus           `gorm:"column:status;type:varchar(191);not null" json:"status"`
 	InvoiceDate   *time.Time              `gorm:"column:invoice_date;type:date" json:"invoice_date"`
 	DueDate       *time.Time              `gorm:"column:due_date;type:date" json:"due_date"`
+	PaidAt        *time.Time              `gorm:"column:paid_at;type:datetime(3)" json:"paid_at,omitempty"`
 	PdfViewed     bool                    `gorm:"column:pdf_viewed;type:boolean;default:false" json:"pdf_viewed"`
 	PdfViewedAt   NullableTimeFromVarchar `gorm:"column:pdf_viewed_at;type:varchar(50)" json:"pdf_viewed_at"`
 	CreatedAt     time.Time               `gorm:"column:createdAt;default:CURRENT_TIMESTAMP(3)" json:"created_at"`

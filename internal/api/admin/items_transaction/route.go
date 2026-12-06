@@ -17,11 +17,11 @@ func ItemsTransactionRoute(router fiber.Router) {
 	// router.Use(authMiddleware)
 
 	// Routes
-	router.Get("/", handler.GetAllItemsTransactionHandler)
-	router.Get("/:id", handler.GetByIdItemsTransactionHandler)
-	router.Post("/", handler.CreateItemsTransactionHandler)
-	router.Put("/:id", handler.UpdateItemsTransactionHandler)
-	router.Delete("/:id", handler.DeleteItemsTransactionHandler)
+	router.Get("/", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN", "NOC", "MANAJEMEN"), handler.GetAllItemsTransactionHandler)
+	router.Get("/:id", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN", "NOC", "MANAJEMEN"), handler.GetByIdItemsTransactionHandler)
+	router.Post("/", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN"), handler.CreateItemsTransactionHandler)
+	router.Put("/:id", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN"), handler.UpdateItemsTransactionHandler)
+	router.Delete("/:id", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE"), handler.DeleteItemsTransactionHandler)
 
 	// INV-02: stock transfer between holders. Auth is applied on this route only; the routes above
 	// are left untouched on purpose.

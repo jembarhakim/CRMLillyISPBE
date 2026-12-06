@@ -7,6 +7,7 @@ import (
 	"skripsi-be/internal/api/admin/asset"
 	assetitem "skripsi-be/internal/api/admin/asset_item"
 	assettransaction "skripsi-be/internal/api/admin/asset_transaction"
+	auditlog "skripsi-be/internal/api/admin/audit_log"
 	b2bproject "skripsi-be/internal/api/admin/b2b_project"
 	"skripsi-be/internal/api/admin/company"
 	"skripsi-be/internal/api/admin/customer"
@@ -101,6 +102,7 @@ func RouteFiber(app *fiber.App) {
 	fieldpayment.FieldPaymentRoutes(admin.Group("/field-payments"))
 	recurring_invoice.AdminRecurringInvoiceRoute(admin.Group("/recurring-invoice"))
 	notificationsapi.RegisterAdminRoutes(admin.Group("/notifications"), database.GetDB())
+	auditlog.AdminAuditLogRoute(admin.Group("/audit-logs"))
 	mikrotik.MikroTikRoutes(admin.Group("/mikrotik"))
 	geocoding.AdminGeocodingRoute(admin.Group("/geocoding"))
 	inventory.InventoryRoute(admin)

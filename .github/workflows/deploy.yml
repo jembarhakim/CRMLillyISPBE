@@ -40,4 +40,6 @@ jobs:
             cd /opt
             docker compose pull crm-backend
             docker compose up -d --no-deps crm-backend
+            sleep 3
+            docker compose logs --tail=50 crm-backend
             docker image prune -f

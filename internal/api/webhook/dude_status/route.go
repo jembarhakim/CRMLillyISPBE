@@ -34,6 +34,7 @@ func RegisterRoutes(webhookApp, adminApp fiber.Router, db *gorm.DB) {
 	adminApp.Get("/", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), handler.ListDevices)
 	adminApp.Post("/import/preview", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.PreviewCSV)
 	adminApp.Post("/import", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.ImportCSV)
+	adminApp.Delete("/maps", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.DeleteMap)
 	adminApp.Put("/:id", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), handler.UpdateDeviceDetails)
 	adminApp.Post("/ping-all", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.StartPingAll)
 	adminApp.Get("/ping-all", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.PingAllStatus)

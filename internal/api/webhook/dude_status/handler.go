@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
@@ -111,6 +112,25 @@ func (h *Handler) ImportCSV(c *fiber.Ctx) error {
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "The Dude devices imported", result)
 }
 
+func (h *Handler) DeleteMap(c *fiber.Ctx) error {
+	mapName := strings.TrimSpace(c.Query("name"))
+	deleted, err := h.service.DeleteMap(mapName)
+	if errors.Is(err, ErrMapNameRequired) {
+		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
+	}
+	if errors.Is(err, ErrMapNotFound) {
+		return helpers.ResponseUtils(c, fiber.StatusNotFound, false, err.Error(), nil)
+	}
+	if err != nil {
+		log.Printf("[dude-maps] failed to delete map %q: %v", mapName, err)
+		return helpers.ResponseUtils(c, fiber.StatusInternalServerError, false, "Failed to delete Network Map", nil)
+	}
+	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Network Map deleted", fiber.Map{
+		"map_name": mapName,
+		"deleted":  deleted,
+	})
+}
+
 func (h *Handler) StartRouterOSSync(c *fiber.Ctx) error {
 	job, err := h.service.StartRouterOSSync(services.GetSharedRouterOSAPI())
 	if errors.Is(err, ErrRouterOSNotConnected) {
@@ -160,6 +180,9 @@ func (h *Handler) UpdateDeviceDetails(c *fiber.Ctx) error {
 
 	device, err := h.service.UpdateDeviceDetails(c.Params("id"), details)
 	if errors.Is(err, ErrInvalidDeviceDetails) {
+		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
+	}
+	if errors.Is(err, ErrInvalidDeviceName) {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {

@@ -8,7 +8,7 @@ import (
 
 func NetworkMonitoringRoutes(app fiber.Router) {
 	// Apply auth middleware
-	app.Use(helpers.VerifyToken)
+	app.Use(helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "NOC", "CUSTOMER_SERVICE", "MANAJEMEN"))
 	
 	// Get handler from context
 	app.Use(func(c *fiber.Ctx) error {

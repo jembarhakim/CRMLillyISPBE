@@ -2,6 +2,7 @@ package dude_status
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,13 @@ type fakeStatusRepository struct {
 	err         error
 	calls       int
 	updateCalls int
+	updateInput UpdateDeviceDetailsRequest
 	imported    []entities.DudeDeviceStatus
+	syncedNames map[string]string
+	syncCount   int
+	deleteCalls int
+	deleteName  string
+	deleteCount int64
 }
 
 func (r *fakeStatusRepository) Upsert(status DeviceStatus) error {
@@ -37,9 +44,21 @@ func (r *fakeStatusRepository) ImportDevices(devices []entities.DudeDeviceStatus
 	return ImportResult{Created: len(devices), Total: len(devices)}, r.err
 }
 
-func (r *fakeStatusRepository) UpdateDetails(_ string, _ UpdateDeviceDetailsRequest) (entities.DudeDeviceStatus, error) {
+func (r *fakeStatusRepository) SyncDeviceNames(namesByIP map[string]string) (int, error) {
+	r.syncedNames = namesByIP
+	return r.syncCount, r.err
+}
+
+func (r *fakeStatusRepository) UpdateDetails(_ string, details UpdateDeviceDetailsRequest) (entities.DudeDeviceStatus, error) {
 	r.updateCalls++
+	r.updateInput = details
 	return entities.DudeDeviceStatus{}, r.err
+}
+
+func (r *fakeStatusRepository) DeleteMap(mapName string) (int64, error) {
+	r.deleteCalls++
+	r.deleteName = mapName
+	return r.deleteCount, r.err
 }
 
 type fakeStatusBroadcaster struct {
@@ -225,6 +244,37 @@ func TestImportCSVRejectsUnknownMap(t *testing.T) {
 	}
 }
 
+func TestSyncDeviceNamesNormalizesRouterOSAddresses(t *testing.T) {
+	repository := &fakeStatusRepository{syncCount: 1}
+	service := NewService(repository, &fakeStatusBroadcaster{})
+
+	updated, err := service.syncDeviceNames([]map[string]string{
+		{"name": " rnd-polije ", "address": " 192.0.2.10/32 "},
+		{"name": "Router IPv6", "ip-address": "2001:db8::1"},
+		{"name": "Router Host", "host": "192.0.2.12"},
+		{"device-name": "Router Multiple", "addresses": "192.0.2.13/32, 192.0.2.14"},
+		{"name": "Missing address"},
+		{"address": "192.0.2.11"},
+		{"name": "Invalid IP", "address": "router.local"},
+	})
+	if err != nil {
+		t.Fatalf("syncDeviceNames() error = %v", err)
+	}
+	if updated != 1 {
+		t.Fatalf("syncDeviceNames() updated = %d, want 1", updated)
+	}
+	want := map[string]string{
+		"192.0.2.10":  "rnd-polije",
+		"2001:db8::1": "Router IPv6",
+		"192.0.2.12":  "Router Host",
+		"192.0.2.13":  "Router Multiple",
+		"192.0.2.14":  "Router Multiple",
+	}
+	if !reflect.DeepEqual(repository.syncedNames, want) {
+		t.Fatalf("synced names = %#v, want %#v", repository.syncedNames, want)
+	}
+}
+
 func TestReceiveStatusRejectsMissingFields(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -282,6 +332,65 @@ func TestUpdateDeviceDetailsRejectsIncompleteCoordinates(t *testing.T) {
 	}
 	if repository.updateCalls != 0 {
 		t.Fatalf("invalid coordinates caused %d repository updates, want 0", repository.updateCalls)
+	}
+}
+
+func TestUpdateDeviceDetailsTrimsWebsiteDisplayName(t *testing.T) {
+	repository := &fakeStatusRepository{}
+	service := NewService(repository, &fakeStatusBroadcaster{})
+	displayName := "  RND Polije  "
+
+	if _, err := service.UpdateDeviceDetails("device-id", UpdateDeviceDetailsRequest{
+		DisplayName: &displayName,
+	}); err != nil {
+		t.Fatalf("UpdateDeviceDetails() error = %v", err)
+	}
+	if repository.updateInput.DisplayName == nil || *repository.updateInput.DisplayName != "RND Polije" {
+		t.Fatalf("stored display name = %v, want trimmed name", repository.updateInput.DisplayName)
+	}
+}
+
+func TestUpdateDeviceDetailsRejectsLongWebsiteDisplayName(t *testing.T) {
+	repository := &fakeStatusRepository{}
+	service := NewService(repository, &fakeStatusBroadcaster{})
+	displayName := strings.Repeat("x", 256)
+
+	if _, err := service.UpdateDeviceDetails("device-id", UpdateDeviceDetailsRequest{
+		DisplayName: &displayName,
+	}); !errors.Is(err, ErrInvalidDeviceName) {
+		t.Fatalf("UpdateDeviceDetails() error = %v, want %v", err, ErrInvalidDeviceName)
+	}
+	if repository.updateCalls != 0 {
+		t.Fatalf("invalid display name caused %d repository updates, want 0", repository.updateCalls)
+	}
+}
+
+func TestDeleteMapTrimsNameAndReturnsDeletedCount(t *testing.T) {
+	repository := &fakeStatusRepository{deleteCount: 3}
+	service := NewService(repository, &fakeStatusBroadcaster{})
+
+	deleted, err := service.DeleteMap("  Main Map  ")
+	if err != nil {
+		t.Fatalf("DeleteMap() error = %v", err)
+	}
+	if deleted != 3 || repository.deleteName != "Main Map" || repository.deleteCalls != 1 {
+		t.Fatalf("DeleteMap() = (%d, %q, %d calls), want (3, Main Map, 1 call)", deleted, repository.deleteName, repository.deleteCalls)
+	}
+}
+
+func TestDeleteMapRejectsEmptyNameAndMissingMap(t *testing.T) {
+	repository := &fakeStatusRepository{}
+	service := NewService(repository, &fakeStatusBroadcaster{})
+
+	if _, err := service.DeleteMap("  "); !errors.Is(err, ErrMapNameRequired) {
+		t.Fatalf("DeleteMap(empty) error = %v, want %v", err, ErrMapNameRequired)
+	}
+	if repository.deleteCalls != 0 {
+		t.Fatalf("empty map name caused %d repository calls, want 0", repository.deleteCalls)
+	}
+
+	if _, err := service.DeleteMap("missing"); !errors.Is(err, ErrMapNotFound) {
+		t.Fatalf("DeleteMap(missing) error = %v, want %v", err, ErrMapNotFound)
 	}
 }
 

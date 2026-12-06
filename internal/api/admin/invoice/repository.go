@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"skripsi-be/internal/models/entities"
+	"skripsi-be/internal/notifications"
 	"skripsi-be/internal/services"
 )
 
@@ -596,10 +597,15 @@ func (r AdminInvoiceRepositoryStruct) UpdateStatusAdminInvoiceRepository(request
 	}
 
 	// Clear previous error link and update status only (explicitly omit InvoiceItems to prevent duplicates)
-	tx = r.db.Model(&invoice).Omit("InvoiceItems").Updates(map[string]interface{}{
+	updates := map[string]interface{}{
 		"status": request.Status,
 		"link":   "",
-	})
+	}
+	if request.Status == string(entities.InvoiceStatusPaid) {
+		now := time.Now()
+		updates["paid_at"] = &now
+	}
+	tx = r.db.Model(&invoice).Omit("InvoiceItems").Updates(updates)
 	if tx.Error != nil {
 		return invoice, tx.Error
 	}
@@ -706,6 +712,12 @@ func EnqueuePaidInvoiceActions(db *gorm.DB, invoice entities.Invoice) {
 		if _, err := services.EnqueueRouterJob(db, invoice.ID, action, 0); err != nil {
 			log.Printf("[invoice-paid] failed to enqueue action %s for invoice %s: %v", action, invoice.ID, err)
 		}
+	}
+
+	if invoiceWithCustomer.ID != "" {
+		notifications.QueuePaymentConfirmedServiceActive(db, &invoiceWithCustomer)
+	} else {
+		notifications.QueuePaymentConfirmedServiceActive(db, &invoice)
 	}
 }
 

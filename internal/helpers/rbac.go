@@ -16,27 +16,31 @@ var roleMapping = map[string]string{
 	"ADMIN":            "SUPERADMIN",
 	"NOC":              "NOC",
 	"TECHNICIAN":       "TECHNICIAN",
+	"TEKNISI":          "TECHNICIAN",
 	"FINANCE":          "FINANCE",
+	"KEUANGAN":         "FINANCE",
+	"MANAJEMEN":        "MANAJEMEN",
+	"MANAGEMENT":       "MANAJEMEN",
+	"MANAGER":          "MANAJEMEN",
 	"SIDEKEEPER":       "SIDEKEEPER",
 	"CUSTOMER":         "CUSTOMER", // customer portal token (never allowed on /api/admin/*)
 }
 
 func NormalizeRole(role string) string {
-	if normalized, exists := roleMapping[role]; exists {
+	clean := strings.ToUpper(strings.TrimSpace(role))
+	if normalized, exists := roleMapping[clean]; exists {
 		return normalized
 	}
 	// Fallback: replace spaces with underscores
-	return strings.ReplaceAll(role, " ", "_")
+	return strings.ReplaceAll(clean, " ", "_")
 }
 
 func RequireRoles(roles ...string) fiber.Handler {
 	allowed := map[string]struct{}{}
 	for _, r := range roles {
-		// ADMIN role no longer exists - map it to SUPERADMIN for backward compatibility
-		if r == "ADMIN" {
-			allowed["SUPERADMIN"] = struct{}{}
-		} else {
-			allowed[r] = struct{}{}
+		normalized := NormalizeRole(r)
+		if normalized != "" {
+			allowed[normalized] = struct{}{}
 		}
 	}
 	return func(c *fiber.Ctx) error {
