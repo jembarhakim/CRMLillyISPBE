@@ -2,7 +2,9 @@ package customerinstallation
 
 import (
 	"log"
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
+	"skripsi-be/internal/notifications"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -175,6 +177,8 @@ func (c AdminInstallationReportControllerStruct) CreateCompleteInstallationRepor
 		return helpers.ResponseUtils(ctx, fiber.StatusInternalServerError, false, "Failed to create installation report", err.Error())
 	}
 
+	notifications.QueuePSBInstallationEvent(database.GetDB(), &installation)
+
 	return helpers.ResponseUtils(ctx, fiber.StatusCreated, true, "Installation report created successfully", installation)
 }
 
@@ -225,6 +229,8 @@ func (c AdminInstallationReportControllerStruct) UpdateCompleteInstallationRepor
 		log.Printf("ERROR: Service failed to update installation report: %v", err)
 		return helpers.ResponseUtils(ctx, fiber.StatusInternalServerError, false, "Failed to update installation report", err.Error())
 	}
+
+	notifications.QueuePSBInstallationEvent(database.GetDB(), &installation)
 
 	log.Printf("DEBUG: Installation report updated successfully")
 	return helpers.ResponseUtils(ctx, fiber.StatusOK, true, "Installation report updated successfully", installation)

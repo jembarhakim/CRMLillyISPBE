@@ -20,9 +20,11 @@ const (
 const (
 	EntityInvoice       = "invoice"
 	EntityTransaction   = "transaction"
+	EntityPayment       = "payment"
 	EntityWorkOrder     = "work_order"
 	EntityServiceStatus = "service_status"
 	EntityAccount       = "account"
+	EntityInventory     = "inventory"
 )
 
 // Entry represents a single append-only audit log entry.

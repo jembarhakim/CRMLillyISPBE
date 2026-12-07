@@ -6,7 +6,9 @@ import (
 	"strconv"
 	"strings"
 
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/models/entities"
+	"skripsi-be/internal/notifications"
 )
 
 type TicketServiceInterface interface {
@@ -201,6 +203,8 @@ func (s *TicketServiceStruct) Create(customerID string, request CreateCustomerTi
 	if err := s.repository.Create(&ticket); err != nil {
 		return nil, err
 	}
+
+	notifications.QueueTicketCreated(database.GetDB(), &ticket)
 
 	log.Printf("[customer-ticket] ticket #%d created for customer %s", ticket.ID, customerID)
 

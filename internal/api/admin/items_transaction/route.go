@@ -23,13 +23,12 @@ func ItemsTransactionRoute(router fiber.Router) {
 	router.Put("/:id", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN"), handler.UpdateItemsTransactionHandler)
 	router.Delete("/:id", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE"), handler.DeleteItemsTransactionHandler)
 
-	// INV-02: stock transfer between holders. Auth is applied on this route only; the routes above
-	// are left untouched on purpose.
-	router.Post("/transfers", helpers.VerifyToken, handler.CreateTransferHandler)
+	// INV-02: stock transfer between holders.
+	router.Post("/transfers", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN"), handler.CreateTransferHandler)
 
 	// INV-02 (read only): stock per holder and mutation history. Both paths have two segments, so
 	// the "/:id" route above cannot capture them.
-	router.Get("/stock/balance", helpers.VerifyToken, handler.GetStockBalanceHandler)
-	router.Get("/stock/mutations", helpers.VerifyToken, handler.GetStockMutationsHandler)
+	router.Get("/stock/balance", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN", "NOC", "MANAJEMEN"), handler.GetStockBalanceHandler)
+	router.Get("/stock/mutations", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN", "NOC", "MANAJEMEN"), handler.GetStockMutationsHandler)
 }
 

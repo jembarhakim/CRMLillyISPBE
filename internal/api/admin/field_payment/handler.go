@@ -8,6 +8,7 @@ import (
 	"time"
 
 	admininvoice "skripsi-be/internal/api/admin/invoice"
+	"skripsi-be/internal/audit"
 	"skripsi-be/internal/helpers"
 	"skripsi-be/internal/models/entities"
 
@@ -69,19 +70,24 @@ func calculatePaid(db *gorm.DB, invoiceID string) (int64, error) {
 
 func (h *FieldPaymentHandler) GetOpenInvoices(c *fiber.Ctx) error {
 	query := strings.TrimSpace(c.Query("query"))
-	if query == "" {
-		return helpers.ResponseUtils(c, http.StatusOK, true, "Search by exact invoice ID", []invoiceOption{})
-	}
 	var invoices []entities.Invoice
 	dbQuery := h.db.Preload("Customer").
-		Where("status IN ?", []entities.InvoiceStatus{
+		Where("invoices.status IN ?", []entities.InvoiceStatus{
 			entities.InvoiceStatusUnpaid,
 			entities.InvoiceStatusPending,
 			entities.InvoiceStatusPartiallyPaid,
 		}).
-		Order("createdAt DESC").
-		Limit(1).
-		Where("id = ?", query)
+		Order("invoices.createdAt DESC")
+
+	if query == "" {
+		dbQuery = dbQuery.Limit(20)
+	} else {
+		like := "%" + strings.ToLower(query) + "%"
+		dbQuery = dbQuery.Joins("LEFT JOIN customer ON customer.id = invoices.customer_id").
+			Where("invoices.id = ? OR LOWER(customer.name) LIKE ? OR customer.phone LIKE ?", query, like, like).
+			Limit(15)
+	}
+
 	if err := dbQuery.Find(&invoices).Error; err != nil {
 		return helpers.ResponseUtils(c, http.StatusInternalServerError, false, "Failed to load open invoices", nil)
 	}
@@ -96,17 +102,47 @@ func (h *FieldPaymentHandler) GetOpenInvoices(c *fiber.Ctx) error {
 		if outstanding <= 0 {
 			continue
 		}
+		custName, custPhone := "", ""
+		if invoice.Customer != nil {
+			custName = invoice.Customer.Name
+			custPhone = invoice.Customer.Phone
+		}
 		result = append(result, invoiceOption{
 			ID:            invoice.ID,
 			Amount:        invoice.Amount,
 			PaidAmount:    paid,
 			Outstanding:   outstanding,
 			Status:        string(invoice.Status),
-			CustomerName:  invoice.Customer.Name,
-			CustomerPhone: invoice.Customer.Phone,
+			CustomerName:  custName,
+			CustomerPhone: custPhone,
 		})
 	}
 	return helpers.ResponseUtils(c, http.StatusOK, true, "Open invoices loaded", result)
+}
+
+func (h *FieldPaymentHandler) GetMyFieldPayments(c *fiber.Ctx) error {
+	userID, ok := c.Locals("user_id").(string)
+	if !ok || userID == "" {
+		return helpers.ResponseUtils(c, http.StatusUnauthorized, false, "User session is missing", nil)
+	}
+	var payments []entities.InvoicePayment
+	if err := h.db.Preload("Invoice").Preload("Invoice.Customer").
+		Where("collected_by = ? AND payment_type = ?", userID, "field_cash").
+		Order("created_at DESC").
+		Limit(50).
+		Find(&payments).Error; err != nil {
+		return helpers.ResponseUtils(c, http.StatusInternalServerError, false, "Failed to load collector payments", nil)
+	}
+	var pendingTotal int64
+	for _, p := range payments {
+		if p.ClosingID == nil {
+			pendingTotal += p.Amount
+		}
+	}
+	return helpers.ResponseUtils(c, http.StatusOK, true, "Collector field payments loaded", fiber.Map{
+		"pending_balance": pendingTotal,
+		"items":           payments,
+	})
 }
 
 func (h *FieldPaymentHandler) CreateFieldPayment(c *fiber.Ctx) error {
@@ -165,7 +201,12 @@ func (h *FieldPaymentHandler) CreateFieldPayment(c *fiber.Ctx) error {
 		tx.Rollback()
 		return helpers.ResponseUtils(c, http.StatusInternalServerError, false, "Failed to record field payment", nil)
 	}
-	if err := tx.Model(&invoice).Update("status", entities.InvoiceStatusPaid).Error; err != nil {
+	now := time.Now()
+	if err := tx.Model(&invoice).Omit("InvoiceItems").Updates(map[string]interface{}{
+		"status":  entities.InvoiceStatusPaid,
+		"paid_at": &now,
+		"link":    "",
+	}).Error; err != nil {
 		tx.Rollback()
 		return helpers.ResponseUtils(c, http.StatusInternalServerError, false, "Failed to update invoice status", nil)
 	}
@@ -173,7 +214,10 @@ func (h *FieldPaymentHandler) CreateFieldPayment(c *fiber.Ctx) error {
 		return helpers.ResponseUtils(c, http.StatusInternalServerError, false, "Failed to save field payment", nil)
 	}
 	invoice.Status = entities.InvoiceStatusPaid
+	invoice.PaidAt = &now
 	admininvoice.EnqueuePaidInvoiceActions(h.db, invoice)
+	audit.RecordFromCtx(h.db, c, audit.ActionCreate, audit.EntityPayment, payment.ID, nil, payment,
+		map[string]any{"operation": "field_payment_collect", "invoice_id": invoice.ID})
 	return helpers.ResponseUtils(c, http.StatusCreated, true, "Cash payment recorded", payment)
 }
 
@@ -290,5 +334,7 @@ func (h *FieldPaymentHandler) CloseCollectorPayments(c *fiber.Ctx) error {
 	if err := tx.Commit().Error; err != nil {
 		return helpers.ResponseUtils(c, http.StatusInternalServerError, false, "Failed to complete cash closing", nil)
 	}
+	audit.RecordFromCtx(h.db, c, audit.ActionCreate, audit.EntityTransaction, closing.ID, nil, closing,
+		map[string]any{"operation": "field_payment_closing", "payment_count": len(payments)})
 	return helpers.ResponseUtils(c, http.StatusOK, true, "Collector cash closing completed", closing)
 }

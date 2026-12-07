@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"skripsi-be/internal/api/common/validation"
+	"skripsi-be/internal/audit"
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
 	"strings"
 
@@ -135,6 +137,11 @@ func (h *ItemsTransactionHandlerStruct) CreateTransferHandler(c *fiber.Ctx) erro
 			return helpers.ResponseUtils(c, fiber.StatusInternalServerError, false, err.Error(), nil)
 		}
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionCreate, audit.EntityInventory, transfer.TransferRef,
+		nil,
+		transfer,
+		map[string]any{"operation": "stock_transfer", "source_holder_id": request.SourceHolderID, "destination_holder_id": request.DestinationHolderID})
 
 	return helpers.ResponseUtils(c, fiber.StatusCreated, true, "Success create stock transfer", transfer)
 }

@@ -27,6 +27,6 @@ func AdminServiceRequestRoute(app fiber.Router) {
 	service := NewServiceRequestService(repository)
 	handler := NewAdminServiceRequestHandler(service)
 
-	app.Get("/", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), handler.Pending)
-	app.Post("/:id/review", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), handler.Review)
+	app.Get("/", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "MANAJEMEN"), handler.Pending)
+	app.Post("/:id/review", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE"), handler.Review)
 }

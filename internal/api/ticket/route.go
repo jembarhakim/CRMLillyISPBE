@@ -46,6 +46,7 @@ func TicketRoutes(api fiber.Router) {
 
 	// Technician workflow
 	g.Post("/:id/accept", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "TECHNICIAN"), h.Accept)
+	g.Post("/:id/otw", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "TECHNICIAN"), h.TechnicianOTW)
 	// Consolidated team assignment endpoint with validation
 	g.Post("/:id/team", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "TECHNICIAN"), h.UpsertTechnicianTeam)
 	// Fetch current team members for a ticket

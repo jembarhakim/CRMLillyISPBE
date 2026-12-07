@@ -371,6 +371,28 @@ func (s *Service) AcceptTicket(id uint64, technicianUserID string) (*entities.Tr
 	return t, nil
 }
 
+// MarkTechnicianOTW marks that the assigned technician is on the way and notifies the customer.
+func (s *Service) MarkTechnicianOTW(id uint64, technicianUserID string) (*entities.TroubleTicket, error) {
+	t, err := s.repo.ByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if t.AssignedTo != nil && *t.AssignedTo != "" && *t.AssignedTo != technicianUserID {
+		return nil, fmt.Errorf("tiket ditangani oleh teknisi lain")
+	}
+	if t.AssignedTo == nil || *t.AssignedTo == "" {
+		t.AssignedTo = &technicianUserID
+	}
+	if t.Status == "unfinished" || t.Status == "ongoing" {
+		t.Status = "on_progress"
+	}
+	if err := s.repo.Save(t); err != nil {
+		return nil, err
+	}
+	notifications.QueueTicketOTW(s.repo.DB, t, technicianUserID)
+	return t, nil
+}
+
 // SetTeam sets the team composition for a ticket
 func (s *Service) SetTeam(ticketID uint64, team []entities.TechnicianTeamMember) error {
 	// Validate roles

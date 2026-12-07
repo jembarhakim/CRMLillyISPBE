@@ -14,6 +14,7 @@ type AdminInvoiceServiceInterface interface {
 	UpdateStatusAdminInvoiceService(request UpdateStatusAdminInvoiceRequest) (entities.Invoice, error)
 	DeleteAdminInvoiceService(request IdAdminInvoiceRequest) (entities.Invoice, error)
 	ProcessPartialPaymentService(request PartialPaymentRequest) (entities.Invoice, error)
+	GetInvoicePaymentsService(invoiceID string) ([]entities.InvoicePayment, error)
 	MarkPdfViewedService(request IdAdminInvoiceRequest) (entities.Invoice, error)
 	PrintAllUnpaidInvoicesService() (map[string]interface{}, error)
 }
@@ -99,6 +100,10 @@ func (s AdminInvoiceServiceStruct) ProcessPartialPaymentService(request PartialP
 	}
 
 	return invoice, nil
+}
+
+func (s AdminInvoiceServiceStruct) GetInvoicePaymentsService(invoiceID string) ([]entities.InvoicePayment, error) {
+	return s.repository.GetInvoicePaymentsRepository(invoiceID)
 }
 
 func (s AdminInvoiceServiceStruct) MarkPdfViewedService(request IdAdminInvoiceRequest) (entities.Invoice, error) {

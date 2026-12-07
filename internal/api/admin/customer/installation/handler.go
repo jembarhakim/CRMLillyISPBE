@@ -2,7 +2,9 @@ package customerinstallation
 
 import (
 	"skripsi-be/internal/api/common/validation"
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
+	"skripsi-be/internal/notifications"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -59,6 +61,8 @@ func (h AdminCustomerInstallationHandlerStruct) CreateAdminCustomerInstallationH
 
 	}
 
+	notifications.QueuePSBInstallationEvent(database.GetDB(), &customer)
+
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Create Customer!", customer)
 }
 func (h AdminCustomerInstallationHandlerStruct) UpdateAdminCustomerInstallationHandler(c *fiber.Ctx) error {
@@ -79,6 +83,8 @@ func (h AdminCustomerInstallationHandlerStruct) UpdateAdminCustomerInstallationH
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), "")
 
 	}
+
+	notifications.QueuePSBInstallationEvent(database.GetDB(), &customer)
 
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Success Update Customer!", customer)
 }

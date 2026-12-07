@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"skripsi-be/internal/api/common/validation"
+	"skripsi-be/internal/audit"
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
 
 	"github.com/gofiber/fiber/v2"
@@ -234,6 +236,8 @@ func (h *Handler) IssueMilestone(c *fiber.Ctx) error {
 	if err != nil {
 		return respondError(c, err, true)
 	}
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionCreate, audit.EntityInvoice, m.ID, nil, m,
+		map[string]any{"operation": "b2b_milestone_issue", "crm_invoice_id": m.CRMInvoiceID})
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Invoice termin diterbitkan", m)
 }
 
@@ -243,6 +247,10 @@ func (h *Handler) PayMilestone(c *fiber.Ctx) error {
 	if err != nil {
 		return respondError(c, err, true)
 	}
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityInvoice, m.ID,
+		map[string]any{"status": "invoiced"},
+		m,
+		map[string]any{"operation": "b2b_milestone_paid", "crm_invoice_id": m.CRMInvoiceID})
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Termin ditandai lunas", m)
 }
 

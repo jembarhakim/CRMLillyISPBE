@@ -15,6 +15,7 @@ type ServiceRequestServiceInterface interface {
 	List(customerID string) ([]ServiceRequestItem, error)
 	Review(adminID string, requestID string, request ReviewServiceRequestRequest) (*ServiceRequestItem, error)
 	Pending() ([]ServiceRequestItem, error)
+	ListForAdmin(status string) ([]ServiceRequestItem, error)
 }
 
 type ServiceRequestServiceStruct struct {
@@ -152,7 +153,13 @@ func (s *ServiceRequestServiceStruct) toItem(request entities.CustomerServiceReq
 		UpdatedAt:          request.UpdatedAt.Format("2006-01-02 15:04"),
 	}
 
-	// Resolve package names for display; failures are non fatal.
+	// Resolve package & customer info for display; failures are non fatal.
+	if request.CustomerID != "" {
+		if cust, err := s.repository.Customer(request.CustomerID); err == nil && cust != nil {
+			item.CustomerName = cust.Name
+			item.CustomerPhone = cust.Phone
+		}
+	}
 	if request.CurrentProductID != "" {
 		if product, err := s.repository.Product(request.CurrentProductID); err == nil {
 			item.CurrentProductName = product.Name
@@ -309,7 +316,15 @@ func (s *ServiceRequestServiceStruct) Review(adminID string, requestID string, r
 
 // Pending returns the admin approval queue.
 func (s *ServiceRequestServiceStruct) Pending() ([]ServiceRequestItem, error) {
-	requests, err := s.repository.ListPending()
+	return s.ListForAdmin(string(entities.ServiceRequestPending))
+}
+
+func (s *ServiceRequestServiceStruct) ListForAdmin(status string) ([]ServiceRequestItem, error) {
+	cleanStatus := strings.ToLower(strings.TrimSpace(status))
+	if cleanStatus == "" {
+		cleanStatus = string(entities.ServiceRequestPending)
+	}
+	requests, err := s.repository.ListByStatus(cleanStatus)
 	if err != nil {
 		return nil, err
 	}

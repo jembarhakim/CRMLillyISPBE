@@ -68,3 +68,29 @@ func TestPaymentConfirmedServiceActiveTemplateExistsAndRenders(t *testing.T) {
 		t.Fatalf("rendered = %q, want %q", rendered, want)
 	}
 }
+
+func TestTahap2NotificationTemplatesAndEvaluationLink(t *testing.T) {
+	t.Setenv("PUBLIC_APP_URL", "http://crm.example.com")
+	if got, want := evaluationLinkForTicket(42), "http://crm.example.com/customer/tickets?ticket=42&feedback=1"; got != want {
+		t.Fatalf("evaluationLinkForTicket = %q, want %q", got, want)
+	}
+
+	templates := DefaultTemplates()
+	byKey := make(map[string]string, len(templates))
+	for _, tpl := range templates {
+		byKey[tpl.Key] = tpl.Body
+	}
+	for _, key := range []string{"work_order_otw", "psb_scheduled", "psb_completed"} {
+		if body, ok := byKey[key]; !ok || body == "" {
+			t.Fatalf("expected non-empty default template for %q", key)
+		}
+	}
+	otw := Render(byKey["work_order_otw"], map[string]any{
+		"nama_pelanggan": "Ani",
+		"nama_teknisi":   "Dodi",
+		"no_tiket":       99,
+	})
+	if otw == "" || otw == byKey["work_order_otw"] {
+		t.Fatalf("unexpected OTW rendered body: %q", otw)
+	}
+}

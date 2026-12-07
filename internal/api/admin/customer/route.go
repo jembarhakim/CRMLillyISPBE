@@ -21,6 +21,8 @@ func AdminCustomerRoute(app fiber.Router) {
 	app.Get("/:id/related-records", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE"), handler.GetCustomerRelatedRecords)
 	app.Post("", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE"), handler.CreateAdminCustomerHandler)
 	app.Put("/:id", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE"), handler.UpdateAdminCustomerHandler)
+	app.Post("/:id/isolation", helpers.RequireRoles("SUPERADMIN", "FINANCE", "NOC"), handler.ExecuteCustomerIsolation)
+	app.Get("/:id/isolation-logs", helpers.RequireRoles("SUPERADMIN", "FINANCE", "NOC", "CUSTOMER_SERVICE", "MANAJEMEN"), handler.ListCustomerIsolationLogs)
 	app.Delete("/:id", helpers.RequireRoles("SUPERADMIN"), handler.DeleteAdminCustomerHandler)
 	app.Delete("/:id/with-related", helpers.RequireRoles("SUPERADMIN"), handler.DeleteAdminCustomerWithRelated)
 

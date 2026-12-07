@@ -28,10 +28,12 @@ type ReviewServiceRequestRequest struct {
 
 // ServiceRequestItem is the representation used by both portals.
 type ServiceRequestItem struct {
-	ID         string `json:"id"`
-	CustomerID string `json:"customer_id,omitempty"`
+	ID            string `json:"id"`
+	CustomerID    string `json:"customer_id,omitempty"`
+	CustomerName  string `json:"customer_name,omitempty"`
+	CustomerPhone string `json:"customer_phone,omitempty"`
 
-	RequestType  string `json:"request_type"`
+	RequestType string `json:"request_type"`
 	TypeLabel    string `json:"type_label"`
 	Status       string `json:"status"`
 	StatusLabel  string `json:"status_label"`

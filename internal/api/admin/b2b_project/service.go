@@ -6,10 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"time"
 
 	"skripsi-be/internal/models/entities"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func custID(id *string) string {
@@ -598,11 +602,62 @@ func (s *Service) UpdateMilestone(milestoneID string, req UpdateMilestoneRequest
 	return m, nil
 }
 
-// IssueMilestoneInvoice generates the official invoice number for a term.
-//
-// A CRM `invoices` row is only created when the project is linked to a retail
-// customer, because that table enforces customer_id NOT NULL + FK. For pure B2B
-// projects the term itself carries the invoice identity.
+func buildB2BMilestoneInvoice(project *entities.B2BProject, m *entities.B2BProjectMilestone, issuedAt time.Time) (entities.Invoice, entities.InvoiceItems) {
+	invoiceID := uuid.New().String()
+	var custPtr *string
+	if project != nil && strings.TrimSpace(project.CustomerID) != "" {
+		cid := strings.TrimSpace(project.CustomerID)
+		custPtr = &cid
+	}
+	var projPtr *string
+	projectCode := "B2B"
+	if project != nil {
+		if strings.TrimSpace(project.ID) != "" {
+			pid := strings.TrimSpace(project.ID)
+			projPtr = &pid
+		}
+		if strings.TrimSpace(project.Code) != "" {
+			projectCode = strings.TrimSpace(project.Code)
+		}
+	}
+
+	inv := entities.Invoice{
+		ID:          invoiceID,
+		Amount:      m.Amount,
+		CustomerID:  custPtr,
+		ProjectID:   projPtr,
+		Link:        "/invoice/" + invoiceID,
+		Status:      entities.InvoiceStatusUnpaid,
+		InvoiceDate: &issuedAt,
+		DueDate:     m.DueDate,
+	}
+	item := entities.InvoiceItems{
+		ID:        uuid.New().String(),
+		InvoiceID: invoiceID,
+		Name:      fmt.Sprintf("%s - %s (%s)", projectCode, m.Name, m.InvoiceNumber),
+		Price:     m.Amount,
+		Qty:       1,
+		Total:     m.Amount,
+	}
+	return inv, item
+}
+
+func resolveB2BMilestoneAccountID(tx *gorm.DB) (string, error) {
+	if envID := strings.TrimSpace(os.Getenv("DEFAULT_PAYMENT_ACCOUNT_ID")); envID != "" {
+		var acc entities.Accounts
+		if err := tx.Select("id").First(&acc, "id = ?", envID).Error; err == nil {
+			return acc.ID, nil
+		}
+	}
+	var acc entities.Accounts
+	if err := tx.Select("id").Order("createdAt ASC").First(&acc).Error; err != nil {
+		return "", err
+	}
+	return acc.ID, nil
+}
+
+// IssueMilestoneInvoice generates the official invoice number and issues a real
+// CRM `invoices` record linked via project_id (and customer_id when available).
 func (s *Service) IssueMilestoneInvoice(milestoneID string) (*entities.B2BProjectMilestone, error) {
 	m, err := s.repo.GetMilestone(milestoneID)
 	if err != nil {
@@ -621,17 +676,41 @@ func (s *Service) IssueMilestoneInvoice(milestoneID string) (*entities.B2BProjec
 		m.InvoiceNumber = fmt.Sprintf("INV/%s/%d", project.Code, time.Now().Unix()%100000)
 	}
 
+	now := time.Now()
 	m.Status = entities.B2BMilestoneInvoiced
-	m.InvoicedAt = nowPtr()
+	m.InvoicedAt = &now
 
-	if err := s.repo.SaveMilestone(m); err != nil {
+	db := s.repo.DB()
+	if db == nil {
+		inv, _ := buildB2BMilestoneInvoice(project, m, now)
+		m.CRMInvoiceID = inv.ID
+		if err := s.repo.SaveMilestone(m); err != nil {
+			return nil, err
+		}
+		return m, nil
+	}
+
+	inv, item := buildB2BMilestoneInvoice(project, m, now)
+	m.CRMInvoiceID = inv.ID
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Omit("InvoiceItems", "Transaction", "Customer").Create(&inv).Error; err != nil {
+			return fmt.Errorf("gagal membuat invoice CRM: %w", err)
+		}
+		if err := tx.Create(&item).Error; err != nil {
+			return fmt.Errorf("gagal membuat detail item invoice: %w", err)
+		}
+		if err := tx.Save(m).Error; err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	return m, nil
 }
 
-// MarkMilestonePaid settles a term. Once every term is paid the project moves
-// to pelunasan automatically.
+// MarkMilestonePaid settles a term, updates its linked CRM invoice, records
+// an idempotent cash-in transaction, and auto-advances the project when all terms are paid.
 func (s *Service) MarkMilestonePaid(milestoneID string) (*entities.B2BProjectMilestone, error) {
 	m, err := s.repo.GetMilestone(milestoneID)
 	if err != nil {
@@ -641,14 +720,72 @@ func (s *Service) MarkMilestonePaid(milestoneID string) (*entities.B2BProjectMil
 		return nil, fmt.Errorf("termin sudah lunas")
 	}
 
+	now := time.Now()
 	m.Status = entities.B2BMilestonePaid
-	m.PaidAt = nowPtr()
+	m.PaidAt = &now
 	if m.InvoiceNumber == "" {
-		m.InvoiceNumber = fmt.Sprintf("PAID/%d", time.Now().Unix()%100000)
+		m.InvoiceNumber = fmt.Sprintf("PAID/%d", now.Unix()%100000)
 	}
 
-	if err := s.repo.SaveMilestone(m); err != nil {
-		return nil, err
+	db := s.repo.DB()
+	if db == nil {
+		if err := s.repo.SaveMilestone(m); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Save(m).Error; err != nil {
+				return err
+			}
+			if strings.TrimSpace(m.CRMInvoiceID) != "" {
+				if err := tx.Model(&entities.Invoice{}).
+					Where("id = ?", m.CRMInvoiceID).
+					Updates(map[string]interface{}{
+						"status":  entities.InvoiceStatusPaid,
+						"paid_at": &now,
+						"link":    "",
+					}).Error; err != nil {
+					return fmt.Errorf("gagal memperbarui status invoice termin: %w", err)
+				}
+			}
+
+			if m.Amount > 0 {
+				extRef := "b2b-milestone:" + m.ID
+				var existingCount int64
+				if err := tx.Model(&entities.Transaction{}).Where("external_ref = ?", extRef).Count(&existingCount).Error; err != nil {
+					return err
+				}
+				if existingCount == 0 {
+					accountID, accErr := resolveB2BMilestoneAccountID(tx)
+					if accErr != nil {
+						return fmt.Errorf("akun kas perusahaan belum tersedia: %w", accErr)
+					}
+					trx := entities.Transaction{
+						ID:          uuid.New().String(),
+						AccountID:   accountID,
+						InvoiceID:   m.CRMInvoiceID,
+						TypeCash:    entities.TransactionsTypeCashInternet,
+						TypeInOut:   entities.TransactionsTypeInOutIn,
+						Date:        now.Format("2006-01-02 15:04:05"),
+						Description: fmt.Sprintf("Pelunasan termin B2B %s (%s)", m.Name, m.InvoiceNumber),
+						Amount:      m.Amount,
+						Category:    "b2b_milestone",
+						Method:      "b2b_settlement",
+						ExternalRef: &extRef,
+					}
+					if err := tx.Create(&trx).Error; err != nil {
+						return fmt.Errorf("gagal mencatat pemasukan kas termin B2B: %w", err)
+					}
+					if err := tx.Model(&entities.Accounts{}).Where("id = ?", accountID).
+						UpdateColumn("saldo", gorm.Expr("saldo + ?", m.Amount)).Error; err != nil {
+						return fmt.Errorf("gagal memperbarui saldo akun: %w", err)
+					}
+				}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
 	}
 
 	// Auto-advance the project when the last term is settled.

@@ -551,6 +551,25 @@ func (h *Handler) Accept(c *fiber.Ctx) error {
 	return helpers.ResponseUtils(c, 200, true, "ok", out)
 }
 
+// TechnicianOTW marks the technician as on the way and sends WA notification to customer.
+func (h *Handler) TechnicianOTW(c *fiber.Ctx) error {
+	id, err := idParam(c)
+	if err != nil {
+		return helpers.ResponseUtils(c, 400, false, "ID tidak valid", nil)
+	}
+	uid, _ := c.Locals("user_id").(string)
+	beforeTicket, _ := h.svc.repo.GetTicketByID(id)
+	out, err := h.svc.MarkTechnicianOTW(id, uid)
+	if err != nil {
+		return helpers.ResponseUtils(c, 400, false, err.Error(), nil)
+	}
+	audit.RecordFromCtx(h.svc.repo.DB, c, audit.ActionUpdate, audit.EntityWorkOrder, fmt.Sprintf("%d", id),
+		map[string]any{"status": beforeTicket.Status},
+		map[string]any{"status": out.Status},
+		map[string]any{"operation": "technician_otw"})
+	return helpers.ResponseUtils(c, 200, true, "Notifikasi teknisi OTW dikirim", out)
+}
+
 // Set technician team composition
 func (h *Handler) SetTeam(c *fiber.Ctx) error {
 	id, err := idParam(c)

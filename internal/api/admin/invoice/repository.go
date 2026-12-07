@@ -3,11 +3,13 @@ package invoice
 import (
 	"fmt"
 	"log"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"skripsi-be/internal/models/entities"
 	"skripsi-be/internal/notifications"
@@ -22,6 +24,7 @@ type AdminInvoiceRepositoryInterface interface {
 	UpdateStatusAdminInvoiceRepository(request UpdateStatusAdminInvoiceRequest) (entities.Invoice, error)
 	DeleteAdminInvoiceRepository(request IdAdminInvoiceRequest) (entities.Invoice, error)
 	ProcessPartialPaymentRepository(request PartialPaymentRequest) (entities.Invoice, error)
+	GetInvoicePaymentsRepository(invoiceID string) ([]entities.InvoicePayment, error)
 	MarkPdfViewedRepository(request IdAdminInvoiceRequest) (entities.Invoice, error)
 	FindDueUnpaidInvoices() ([]entities.Invoice, error)
 	FindPaidInvoices() ([]entities.Invoice, error)
@@ -844,110 +847,196 @@ func (r AdminInvoiceRepositoryStruct) FindNewestInvoicePerCustomer() ([]entities
 	return invoices, tx.Error
 }
 
-func (r AdminInvoiceRepositoryStruct) ProcessPartialPaymentRepository(request PartialPaymentRequest) (entities.Invoice, error) {
-	// Start transaction
-	tx := r.db.Begin()
+func resolveManualPaymentAccountID(tx *gorm.DB, requestedAccountID *string) (string, error) {
+	if requestedAccountID != nil {
+		id := strings.TrimSpace(*requestedAccountID)
+		if id != "" {
+			var acc entities.Accounts
+			if err := tx.Select("id").First(&acc, "id = ?", id).Error; err != nil {
+				return "", fmt.Errorf("account not found: %w", err)
+			}
+			return acc.ID, nil
+		}
+	}
+	if envID := strings.TrimSpace(os.Getenv("DEFAULT_PAYMENT_ACCOUNT_ID")); envID != "" {
+		var acc entities.Accounts
+		if err := tx.Select("id").First(&acc, "id = ?", envID).Error; err == nil {
+			return acc.ID, nil
+		}
+	}
+	var acc entities.Accounts
+	if err := tx.Select("id").Order("createdAt ASC").First(&acc).Error; err != nil {
+		return "", fmt.Errorf("no finance account configured: %w", err)
+	}
+	return acc.ID, nil
+}
 
-	// Get invoice (no customer preload to avoid selecting legacy customer.product_id column)
+func (r AdminInvoiceRepositoryStruct) ProcessPartialPaymentRepository(request PartialPaymentRequest) (entities.Invoice, error) {
+	tx := r.db.Begin()
+	if tx.Error != nil {
+		return entities.Invoice{}, tx.Error
+	}
+
+	// Lock invoice row (avoid preloading legacy columns while updating)
 	invoice := entities.Invoice{}
-	err := tx.Preload("InvoiceItems").First(&invoice, "id = ?", request.Id).Error
-	if err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("InvoiceItems").First(&invoice, "id = ?", request.Id).Error; err != nil {
 		tx.Rollback()
 		return invoice, err
 	}
 
-	// Validate invoice status (should be pending or unpaid)
 	if invoice.Status == entities.InvoiceStatusPaid {
 		tx.Rollback()
 		return invoice, fmt.Errorf("invoice is already fully paid")
 	}
 
-	// Calculate current total paid from existing transactions
-	var currentTotalPaid int64
-	tx.Model(&entities.Transaction{}).Where("invoice_id = ?", request.Id).Select("COALESCE(SUM(amount), 0)").Scan(&currentTotalPaid)
+	if request.ReceiptPath != nil && strings.Contains(*request.ReceiptPath, "..") {
+		tx.Rollback()
+		return invoice, fmt.Errorf("invalid receipt path")
+	}
 
-	// Calculate new total paid
-	newTotalPaid := currentTotalPaid + request.Amount
+	accountID, err := resolveManualPaymentAccountID(tx, request.AccountID)
+	if err != nil {
+		tx.Rollback()
+		return invoice, err
+	}
 
-	// Validate payment amount doesn't exceed invoice amount
+	// Calculate current total paid from existing transactions + unclosed field cash payments
+	var currentTxPaid, currentUnclosedFieldPaid int64
+	if err := tx.Model(&entities.Transaction{}).Where("invoice_id = ?", request.Id).Select("COALESCE(SUM(amount), 0)").Scan(&currentTxPaid).Error; err != nil {
+		tx.Rollback()
+		return invoice, err
+	}
+	if err := tx.Model(&entities.InvoicePayment{}).
+		Where("invoice_id = ? AND payment_type = ? AND closing_id IS NULL", request.Id, "field_cash").
+		Select("COALESCE(SUM(amount), 0)").Scan(&currentUnclosedFieldPaid).Error; err != nil {
+		tx.Rollback()
+		return invoice, err
+	}
+
+	newTotalPaid := currentTxPaid + currentUnclosedFieldPaid + request.Amount
 	if newTotalPaid > invoice.Amount {
 		tx.Rollback()
 		return invoice, fmt.Errorf("payment amount exceeds outstanding balance")
 	}
 
-	// Create payment transaction
+	method := "manual"
+	if request.Method != nil && strings.TrimSpace(*request.Method) != "" {
+		method = strings.ToLower(strings.TrimSpace(*request.Method))
+	}
+
+	description := fmt.Sprintf("Manual payment for invoice %s", request.Id)
+	if request.Reason != nil && strings.TrimSpace(*request.Reason) != "" {
+		description = fmt.Sprintf("%s | Catatan: %s", description, strings.TrimSpace(*request.Reason))
+	}
+
+	now := time.Now()
 	transaction := entities.Transaction{
-		AccountID:   "b82074e7-7acb-40e2-ab33-014f4b09c1f8", // Default account ID
+		ID:          uuid.New().String(),
+		AccountID:   accountID,
 		InvoiceID:   request.Id,
 		TypeCash:    entities.TransactionsTypeCashInternet,
 		TypeInOut:   entities.TransactionsTypeInOutIn,
-		Description: fmt.Sprintf("Partial payment for invoice %s", request.Id),
+		Date:        now.Format("2006-01-02 15:04:05"),
+		Description: description,
 		Amount:      request.Amount,
 		Category:    "partial_payment",
-		Method:      "manual",
+		Method:      method,
 	}
-
-	// If a reason/note was provided, append it to description
-	if request.Reason != nil && *request.Reason != "" {
-		transaction.Description = fmt.Sprintf("%s | Reason: %s", transaction.Description, *request.Reason)
-	}
-
-	err = tx.Create(&transaction).Error
-	if err != nil {
+	if err := tx.Create(&transaction).Error; err != nil {
 		tx.Rollback()
 		return invoice, err
 	}
 
-	// Update invoice status based on payment
+	if err := tx.Model(&entities.Accounts{}).Where("id = ?", accountID).
+		UpdateColumn("saldo", gorm.Expr("saldo + ?", request.Amount)).Error; err != nil {
+		tx.Rollback()
+		return invoice, fmt.Errorf("failed to update account balance: %w", err)
+	}
+
+	paymentType := "manual_partial"
 	var newStatus entities.InvoiceStatus
+	invoiceUpdates := map[string]interface{}{}
 	if newTotalPaid >= invoice.Amount {
 		newStatus = entities.InvoiceStatusPaid
+		paymentType = "manual_full"
+		invoiceUpdates["status"] = newStatus
+		invoiceUpdates["paid_at"] = &now
+		invoiceUpdates["link"] = ""
 	} else {
-		newStatus = entities.InvoiceStatusPending
+		newStatus = entities.InvoiceStatusPartiallyPaid
+		invoiceUpdates["status"] = newStatus
 	}
 
-	err = tx.Model(&invoice).Update("status", newStatus).Error
-	if err != nil {
+	if err := tx.Model(&invoice).Omit("InvoiceItems").Updates(invoiceUpdates).Error; err != nil {
 		tx.Rollback()
 		return invoice, err
 	}
 
-	// If invoice becomes pending and reason was provided, save it to invoice_pending_reasons
-	if newStatus == entities.InvoiceStatusPending && request.Reason != nil && *request.Reason != "" {
-		// Check if reason already exists for this invoice
-		var existingReason entities.InvoicePendingReason
-		err := tx.Where("invoice_id = ?", request.Id).First(&existingReason).Error
+	receiptPath := ""
+	if request.ReceiptPath != nil {
+		receiptPath = strings.TrimSpace(*request.ReceiptPath)
+	}
+	reasonText := ""
+	if request.Reason != nil {
+		reasonText = strings.TrimSpace(*request.Reason)
+	}
+	txID := transaction.ID
+	paymentRecord := entities.InvoicePayment{
+		InvoiceID:     request.Id,
+		Amount:        request.Amount,
+		PaymentType:   paymentType,
+		Method:        method,
+		ReceiptPath:   receiptPath,
+		Reason:        reasonText,
+		CollectedBy:   request.ActorUserID,
+		TransactionID: &txID,
+	}
+	if err := tx.Create(&paymentRecord).Error; err != nil {
+		tx.Rollback()
+		return invoice, fmt.Errorf("failed to save payment history: %w", err)
+	}
 
-		if err != nil {
-			// No existing reason, create new one
+	if newStatus == entities.InvoiceStatusPartiallyPaid && reasonText != "" {
+		var existingReason entities.InvoicePendingReason
+		if err := tx.Where("invoice_id = ?", request.Id).First(&existingReason).Error; err != nil {
 			pendingReason := entities.InvoicePendingReason{
 				ID:        uuid.New().String(),
 				InvoiceID: request.Id,
-				Reason:    *request.Reason,
+				Reason:    reasonText,
 			}
-			err = tx.Create(&pendingReason).Error
-			if err != nil {
+			if err := tx.Create(&pendingReason).Error; err != nil {
 				tx.Rollback()
 				return invoice, fmt.Errorf("failed to save pending reason: %v", err)
 			}
 		} else {
-			// Update existing reason
-			err = tx.Model(&existingReason).Update("reason", *request.Reason).Error
-			if err != nil {
+			if err := tx.Model(&existingReason).Update("reason", reasonText).Error; err != nil {
 				tx.Rollback()
 				return invoice, fmt.Errorf("failed to update pending reason: %v", err)
 			}
 		}
 	}
 
-	// Commit transaction
-	tx.Commit()
+	if err := tx.Commit().Error; err != nil {
+		return invoice, err
+	}
 
-	// Reload invoice with updated data
 	r.db.Preload("Customer").Preload("Customer.Area").Preload("InvoiceItems").Preload("Transaction").
 		First(&invoice, "id = ?", request.Id)
 
+	if newStatus == entities.InvoiceStatusPaid {
+		EnqueuePaidInvoiceActions(r.db, invoice)
+	}
+
 	return invoice, nil
+}
+
+func (r AdminInvoiceRepositoryStruct) GetInvoicePaymentsRepository(invoiceID string) ([]entities.InvoicePayment, error) {
+	var payments []entities.InvoicePayment
+	err := r.db.Preload("Collector").
+		Where("invoice_id = ?", invoiceID).
+		Order("created_at DESC").
+		Find(&payments).Error
+	return payments, err
 }
 
 func (r AdminInvoiceRepositoryStruct) MarkPdfViewedRepository(request IdAdminInvoiceRequest) (entities.Invoice, error) {

@@ -35,6 +35,10 @@ type UpdateAdminInvoiceRequest struct {
 
 type PartialPaymentRequest struct {
 	IdAdminInvoiceRequest
-	Amount int64   `json:"amount" validate:"required,min=1"`
-	Reason *string `json:"reason,omitempty"`
+	Amount      int64   `json:"amount" validate:"required,min=1"`
+	Reason      *string `json:"reason,omitempty"`
+	AccountID   *string `json:"account_id,omitempty"`
+	Method      *string `json:"method,omitempty"`
+	ReceiptPath *string `json:"receipt_path,omitempty"`
+	ActorUserID string  `json:"-"`
 }

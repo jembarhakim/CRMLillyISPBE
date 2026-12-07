@@ -169,6 +169,9 @@ func (h AdminInvoiceHandlerStruct) ProcessPartialPaymentHandler(c *fiber.Ctx) er
 	if errValidation != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, strings.Join(errValidation, ", "), nil)
 	}
+	if uid, ok := c.Locals("user_id").(string); ok {
+		request.ActorUserID = uid
+	}
 
 	beforeSnapshot, _ := h.service.GetByIdAdminInvoiceService(IdAdminInvoiceRequest{Id: request.Id})
 
@@ -179,10 +182,29 @@ func (h AdminInvoiceHandlerStruct) ProcessPartialPaymentHandler(c *fiber.Ctx) er
 
 	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityInvoice, invoice.ID,
 		map[string]any{"status": beforeSnapshot.Status, "amount": beforeSnapshot.Amount},
-		map[string]any{"status": invoice.Status, "partial_payment_amount": request.Amount, "reason": request.Reason},
+		map[string]any{
+			"status":                 invoice.Status,
+			"partial_payment_amount": request.Amount,
+			"reason":                 request.Reason,
+			"method":                 request.Method,
+			"account_id":             request.AccountID,
+			"receipt_path":           request.ReceiptPath,
+		},
 		map[string]any{"operation": "partial_payment"})
 
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Partial payment processed successfully", invoice)
+}
+
+func (h AdminInvoiceHandlerStruct) GetInvoicePaymentsHandler(c *fiber.Ctx) error {
+	invoiceID := strings.TrimSpace(c.Params("id"))
+	if invoiceID == "" {
+		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, "Invoice ID is required", nil)
+	}
+	payments, err := h.service.GetInvoicePaymentsService(invoiceID)
+	if err != nil {
+		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
+	}
+	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Invoice payments retrieved", payments)
 }
 
 func (h AdminInvoiceHandlerStruct) MarkPdfViewedHandler(c *fiber.Ctx) error {

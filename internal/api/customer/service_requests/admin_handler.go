@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"skripsi-be/internal/api/common/validation"
+	"skripsi-be/internal/audit"
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/helpers"
 
 	"github.com/gofiber/fiber/v2"
@@ -20,7 +22,8 @@ func NewAdminServiceRequestHandler(service ServiceRequestServiceInterface) *Admi
 
 // Pending handles GET /api/admin/service-requests
 func (h *AdminServiceRequestHandler) Pending(c *fiber.Ctx) error {
-	items, err := h.service.Pending()
+	status := c.Query("status", "pending")
+	items, err := h.service.ListForAdmin(status)
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
@@ -47,6 +50,11 @@ func (h *AdminServiceRequestHandler) Review(c *fiber.Ctx) error {
 	if err != nil {
 		return helpers.ResponseUtils(c, fiber.StatusBadRequest, false, err.Error(), nil)
 	}
+
+	audit.RecordFromCtx(database.GetDB(), c, audit.ActionUpdate, audit.EntityServiceStatus, c.Params("id"),
+		map[string]any{"status": "pending"},
+		item,
+		map[string]any{"operation": "service_request_review", "action": request.Action})
 
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Pengajuan diproses", item)
 }

@@ -17,6 +17,7 @@ type ServiceRequestRepositoryInterface interface {
 	ByID(id string) (*entities.CustomerServiceRequest, error)
 	SaveRequest(request *entities.CustomerServiceRequest) error
 	ListPending() ([]entities.CustomerServiceRequest, error)
+	ListByStatus(status string) ([]entities.CustomerServiceRequest, error)
 }
 
 type ServiceRequestRepositoryStruct struct {
@@ -107,10 +108,20 @@ func (r *ServiceRequestRepositoryStruct) SaveRequest(request *entities.CustomerS
 
 // ListPending powers the admin approval queue.
 func (r *ServiceRequestRepositoryStruct) ListPending() ([]entities.CustomerServiceRequest, error) {
+	return r.ListByStatus(string(entities.ServiceRequestPending))
+}
+
+func (r *ServiceRequestRepositoryStruct) ListByStatus(status string) ([]entities.CustomerServiceRequest, error) {
 	requests := []entities.CustomerServiceRequest{}
-	err := r.db.
-		Where("status = ?", entities.ServiceRequestPending).
-		Order("created_at ASC").
-		Find(&requests).Error
+	q := r.db.Model(&entities.CustomerServiceRequest{})
+	switch status {
+	case "", "all":
+		q = q.Order("created_at DESC")
+	case string(entities.ServiceRequestPending):
+		q = q.Where("status = ?", status).Order("created_at ASC")
+	default:
+		q = q.Where("status = ?", status).Order("created_at DESC")
+	}
+	err := q.Find(&requests).Error
 	return requests, err
 }

@@ -20,6 +20,7 @@ func AdminInvoiceRoute(app fiber.Router) {
 	app.Put("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.UpdateAdminInvoiceHandler)
 	app.Put("/:id/status", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.UpdateStatusAdminInvoiceHandler)
 	app.Post("/:id/partial-payment", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.ProcessPartialPaymentHandler)
+	app.Get("/:id/payments", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN", "CUSTOMER_SERVICE"), handler.GetInvoicePaymentsHandler)
 	app.Post("/:id/mark-pdf-viewed", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN", "CUSTOMER_SERVICE"), handler.MarkPdfViewedHandler)
 	app.Post("/print-all-unpaid", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN", "CUSTOMER_SERVICE"), handler.PrintAllUnpaidInvoicesHandler)
 	app.Delete("/:id", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.DeleteAdminInvoiceHandler)

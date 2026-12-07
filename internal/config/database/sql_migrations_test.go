@@ -87,9 +87,13 @@ func TestEmbeddedSQLMigrationsLoadAndParse(t *testing.T) {
 	}
 
 	found0001 := false
+	found0002 := false
 	for _, entry := range entries {
 		if entry.Name() == "0001_tahap1_audit_and_payment_refs.sql" {
 			found0001 = true
+		}
+		if entry.Name() == "0002_tahap2_quick_wins.sql" {
+			found0002 = true
 		}
 		if !strings.HasSuffix(entry.Name(), ".sql") {
 			continue
@@ -110,6 +114,9 @@ func TestEmbeddedSQLMigrationsLoadAndParse(t *testing.T) {
 
 	if !found0001 {
 		t.Fatalf("expected 0001_tahap1_audit_and_payment_refs.sql in embedded sqlmigrations")
+	}
+	if !found0002 {
+		t.Fatalf("expected 0002_tahap2_quick_wins.sql in embedded sqlmigrations")
 	}
 }
 
