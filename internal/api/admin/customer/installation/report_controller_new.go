@@ -153,6 +153,23 @@ func (c *ReportInstallationController) CreateReportInstallation(ctx *fiber.Ctx) 
 	request.InstallationTeamPhone = ctx.FormValue("installation_team_phone")
 	request.IsTrial = ctx.FormValue("is_trial") == "true" // Parse as boolean
 
+	if optStr := strings.TrimSpace(ctx.FormValue("optical_power_dbm")); optStr != "" {
+		if parsed, err := strconv.ParseFloat(optStr, 64); err == nil {
+			if parsed < -45.0 || parsed > 5.0 {
+				return helpers.ResponseUtils(ctx, 400, false, "Nilai redaman optik (dBm) harus antara -45.0 sampai +5.0 dBm", nil)
+			}
+			request.OpticalPowerDBm = &parsed
+		}
+	}
+	if matsStr := strings.TrimSpace(ctx.FormValue("materials")); matsStr != "" {
+		var mats []MaterialUsageInput
+		if err := json.Unmarshal([]byte(matsStr), &mats); err == nil {
+			request.Materials = mats
+		} else {
+			return helpers.ResponseUtils(ctx, 400, false, "Format JSON materials tidak valid", nil)
+		}
+	}
+
 	// Handle document photo upload
 	var documentPhotoPath string
 

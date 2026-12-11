@@ -20,6 +20,12 @@ type StatusRepository interface {
 	UpdateDetails(string, UpdateDeviceDetailsRequest) (entities.DudeDeviceStatus, error)
 }
 
+type StatusLogRepository interface {
+	GetByIP(ipAddress string) (*entities.DudeDeviceStatus, error)
+	AppendStatusLog(entry entities.DeviceStatusLog) error
+	ListStatusLogs(ipAddress string, limit int) ([]entities.DeviceStatusLog, error)
+}
+
 type ImportResult struct {
 	Created int `json:"created"`
 	Updated int `json:"updated"`
@@ -224,4 +230,33 @@ func (r *gormStatusRepository) UpdateDetails(id string, details UpdateDeviceDeta
 
 	err = r.db.First(&device, "id = ?", id).Error
 	return device, err
+}
+
+func (r *gormStatusRepository) GetByIP(ipAddress string) (*entities.DudeDeviceStatus, error) {
+	var device entities.DudeDeviceStatus
+	err := r.db.Where("ip_address = ?", ipAddress).First(&device).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &device, nil
+}
+
+func (r *gormStatusRepository) AppendStatusLog(entry entities.DeviceStatusLog) error {
+	return r.db.Create(&entry).Error
+}
+
+func (r *gormStatusRepository) ListStatusLogs(ipAddress string, limit int) ([]entities.DeviceStatusLog, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	var logs []entities.DeviceStatusLog
+	q := r.db.Model(&entities.DeviceStatusLog{})
+	if strings.TrimSpace(ipAddress) != "" {
+		q = q.Where("ip_address = ?", strings.TrimSpace(ipAddress))
+	}
+	err := q.Order("recorded_at DESC").Limit(limit).Find(&logs).Error
+	return logs, err
 }

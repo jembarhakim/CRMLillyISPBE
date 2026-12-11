@@ -34,6 +34,11 @@ func TicketRoutes(api fiber.Router) {
 	g.Post("/upload-noc-image", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "NOC"), h.UploadNOCImage)
 
 	g.Get("/reports/by-type", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN"), h.ReportByType)
+	g.Get("/reports/productivity", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "MANAJEMEN", "TECHNICIAN"), h.TechnicianProductivityReport)
+	g.Get("/technicians/available", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN"), h.AvailableTechnicians)
+	g.Get("/sla-configs", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "MANAJEMEN", "TECHNICIAN"), h.ListSLAConfigs)
+	g.Put("/sla-configs", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "NOC", "MANAJEMEN"), h.UpsertSLAConfig)
+	g.Post("/sla/check", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "MANAJEMEN"), h.TriggerSLACheck)
 	g.Get("/lookups/trouble-types", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN"), h.TroubleTypes)
 	g.Post("/lookups/trouble-types", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE", "NOC"), h.CreateTroubleType)
 
@@ -68,8 +73,24 @@ func TicketRoutes(api fiber.Router) {
 	g.Get("/:id/technician-progress", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "TECHNICIAN", "CUSTOMER_SERVICE"), h.GetTechnicianStepProgress)
 	g.Post("/:id/technician-complete", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "TECHNICIAN"), h.MarkTechnicianJobCompleted)
 
-	// CS verification/close
-	g.Post("/:id/verify-close", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), h.VerifyAndClose)
+	// CS verification/close & rejection (WO-09)
+	g.Post("/:id/verify-close", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "MANAJEMEN"), h.VerifyAndClose)
+	g.Post("/:id/verify-reject", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "MANAJEMEN"), h.VerifyReject)
+
+	// Tahap 4 Work Order lifecycle, assignment conflict check, field report, signature & inventory (WO-03..WO-07, INV-03..INV-03C)
+	g.Post("/:id/assign-member", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC"), h.AssignMember)
+	g.Post("/:id/reject", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "TECHNICIAN"), h.RejectTicket)
+	g.Get("/:id/assignment-logs", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "MANAJEMEN"), h.GetAssignmentLogs)
+	g.Post("/:id/wo-status", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "TECHNICIAN"), h.UpdateWOStatus)
+	g.Get("/:id/wo-status-logs", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "MANAJEMEN"), h.GetWOStatusLogs)
+	g.Post("/:id/field-report", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "TECHNICIAN"), h.SubmitFieldReport)
+	g.Post("/:id/signature", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "TECHNICIAN"), h.SaveCustomerSignature)
+	g.Get("/:id/berita-acara", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "MANAJEMEN"), h.GetBeritaAcara)
+	g.Post("/:id/materials", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "TECHNICIAN"), h.AddTicketMaterials)
+	g.Get("/:id/materials", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "MANAJEMEN"), h.ListTicketMaterials)
+	g.Get("/:id/customer-assets", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN"), h.GetTicketCustomerAssets)
+	g.Post("/:id/replace-router", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "TECHNICIAN", "NOC"), h.ReplaceTicketRouter)
+	g.Post("/:id/dismantle-return", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "TECHNICIAN", "NOC"), h.DismantleReturnAssets)
 
 	// Debug endpoint to test role extraction
 	g.Get("/debug/role", helpers.VerifyToken, func(c *fiber.Ctx) error {
@@ -102,6 +123,7 @@ func TicketRoutes(api fiber.Router) {
 	g.Post("/accumulation/auto-detect", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), accumulationHandler.AutoDetectAndGroup)
 	g.Get("/accumulation/stats", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN"), accumulationHandler.GetAccumulationStats)
 	g.Get("/accumulation/high", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN"), accumulationHandler.GetHighAccumulationTickets)
+	g.Get("/:id<int>", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "MANAJEMEN"), h.GetByID)
 
 	log.Println("TicketRoutes: Accumulation routes registered successfully")
 

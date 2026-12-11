@@ -106,11 +106,11 @@ func (s *Service) checkDevice(device entities.DudeDeviceStatus) {
 		return
 	}
 
-	if err := s.ReceiveStatus(DeviceStatus{
+	if err := s.ReceiveStatusWithSource(DeviceStatus{
 		DeviceName: device.Name,
 		IPAddress:  ip.String(),
 		Status:     statusForPing(device.Status, alive),
-	}); err != nil {
+	}, "icmp"); err != nil {
 		log.Printf("[dude-ping] failed to persist status for device %q (%s): %v", device.Name, ip, err)
 		s.recordPingResult(false, false)
 		return

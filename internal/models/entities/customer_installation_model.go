@@ -28,6 +28,14 @@ type CustomerInstallation struct {
 	ServiceReadyDate        *time.Time `gorm:"column:service_ready_date;type:date" json:"service_ready_date,omitempty"`
 	OnAirDate               *time.Time `gorm:"column:on_air_date;type:date" json:"on_air_date,omitempty"`
 
+	// Tahap 4 Verification & Field Report fields (WO-06, WO-07, WO-09)
+	VerificationStatus      string     `gorm:"column:verification_status;type:varchar(24);default:'pending'" json:"verification_status"`
+	VerifiedBy              *string    `gorm:"column:verified_by;type:varchar(191)" json:"verified_by,omitempty"`
+	VerifiedAt              *time.Time `gorm:"column:verified_at;type:datetime(3)" json:"verified_at,omitempty"`
+	RejectionReason         *string    `gorm:"column:rejection_reason;type:text" json:"rejection_reason,omitempty"`
+	OpticalPowerDBm         *float64   `gorm:"column:optical_power_dbm;type:double" json:"optical_power_dbm,omitempty"`
+	CustomerSignaturePath   *string    `gorm:"column:customer_signature_path;type:varchar(255)" json:"customer_signature_path,omitempty"`
+
 	// Installation location coordinates
 	Latitude  *float64 `gorm:"column:latitude;type:double" json:"latitude,omitempty"`
 	Longitude *float64 `gorm:"column:longitude;type:double" json:"longitude,omitempty"`

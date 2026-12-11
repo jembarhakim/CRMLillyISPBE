@@ -234,6 +234,7 @@ func (r *ReportInstallationRepository) CreateReportInstallationRepository(reques
 		TrialEndDate:                   trialEndDate,
 		ServiceReadyDate:               serviceReadyDate,
 		OnAirDate:                      onAirDate,
+		OpticalPowerDBm:                request.OpticalPowerDBm,
 	}
 
 	// Normalize document photo path before saving
@@ -436,6 +437,62 @@ func (r *ReportInstallationRepository) CreateReportInstallationRepository(reques
 			installation.ID, getStringValue(deviceID))
 	} else {
 		log.Printf("Skipping customer service creation - login and/or password not provided")
+	}
+
+	// Deduct consumable materials via itemskeluar + detail_itemskeluar + work_order_material_usages (INV-03)
+	var validMaterials []MaterialUsageInput
+	for _, m := range request.Materials {
+		if m.ItemID != "" && m.Qty > 0 {
+			validMaterials = append(validMaterials, m)
+		}
+	}
+	if len(validMaterials) > 0 {
+		ikNotes := fmt.Sprintf("Pemakaian material PSB instalasi %s (Customer %s)", installation.ID, request.CustomerID)
+		ik := entities.ItemsKeluar{
+			Date:      time.Now(),
+			Notes:     &ikNotes,
+			CreatedBy: createdByUserID,
+		}
+		if err := tx.Create(&ik).Error; err != nil {
+			tx.Rollback()
+			return installation, fmt.Errorf("failed to create consumable items_keluar for installation: %w", err)
+		}
+		for _, m := range validMaterials {
+			unit := m.Unit
+			if unit == "" {
+				unit = "PCS"
+			}
+			lineNote := m.Notes
+			if lineNote == "" {
+				lineNote = fmt.Sprintf("PSB Installation %s", installation.ID)
+			}
+			detail := entities.DetailItemsKeluar{
+				IdKeluar:  ik.ID,
+				ItemID:    m.ItemID,
+				QtyKeluar: m.Qty,
+				Unit:      unit,
+				Notes:     &lineNote,
+			}
+			if err := tx.Create(&detail).Error; err != nil {
+				tx.Rollback()
+				return installation, fmt.Errorf("failed to create detail_itemskeluar for item %s: %w", m.ItemID, err)
+			}
+			instID := installation.ID
+			ikID := ik.ID
+			usage := entities.WorkOrderMaterialUsage{
+				InstallationID: &instID,
+				ItemsKeluarID:  &ikID,
+				ItemID:         m.ItemID,
+				Qty:            m.Qty,
+				Unit:           unit,
+				Notes:          lineNote,
+				RecordedBy:     createdByUserID,
+			}
+			if err := tx.Create(&usage).Error; err != nil {
+				tx.Rollback()
+				return installation, fmt.Errorf("failed to record work_order_material_usages: %w", err)
+			}
+		}
 	}
 
 	// Note: Cable table has been merged with customer_services table

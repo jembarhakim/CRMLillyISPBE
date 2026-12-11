@@ -34,6 +34,10 @@ func AdminCustomerInstallationRoute(app fiber.Router) {
 	app.Put("/report/complete/:id", reportHandler.UpdateCompleteInstallationReport)
 	app.Delete("/report/delete/:id", reportHandler.DeleteInstallationReport)
 
+	// Coordinator verification for PSB installation reports (WO-09)
+	app.Post("/:id/verify", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "MANAJEMEN"), reportHandler.VerifyInstallationReport)
+	app.Post("/:id/reject", helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "MANAJEMEN"), reportHandler.RejectInstallationReport)
+
 	// Basic CRUD operations
 	app.Get("", handler.GetAllAdminCustomerInstallationHandler)
 	app.Get("/customer/:customerId", handler.GetInstallationReportsByCustomerHandler) // NEW: Get reports by customer ID

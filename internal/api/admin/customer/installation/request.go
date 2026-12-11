@@ -84,4 +84,16 @@ type CreateReportInstallationRequest struct {
 	ServiceActivationDate string `form:"service_activation_date" json:"service_activation_date"`
 	InstallationTeamPhone string `form:"installation_team_phone" json:"installation_team_phone"`
 	IsTrial               bool   `form:"is_trial" json:"is_trial"`
+
+	// Tahap 4: Optional field optical attenuation (dBm) & consumable materials (INV-03, WO-06)
+	OpticalPowerDBm *float64             `form:"optical_power_dbm" json:"optical_power_dbm,omitempty"`
+	Materials       []MaterialUsageInput `json:"materials,omitempty"`
+}
+
+// MaterialUsageInput captures consumable items (dropcore cable, connectors, pigtails) used on PSB (INV-03).
+type MaterialUsageInput struct {
+	ItemID string `json:"item_id"`
+	Qty    int    `json:"qty"`
+	Unit   string `json:"unit"`
+	Notes  string `json:"notes"`
 }

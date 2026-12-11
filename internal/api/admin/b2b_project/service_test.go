@@ -52,4 +52,22 @@ func TestBuildB2BMilestoneInvoiceWithAndWithoutCustomer(t *testing.T) {
 	if inv2.CustomerID == nil || *inv2.CustomerID != "cust-99" {
 		t.Fatalf("expected CustomerID cust-99, got %v", inv2.CustomerID)
 	}
+
+	// Preset milestone without DueDate must default to issuedAt + 14 days
+	noDueMilestone := &entities.B2BProjectMilestone{
+		ID:            "ms-2",
+		ProjectID:     "proj-1",
+		Name:          "DP 50%",
+		Amount:        5000000,
+		DueDate:       nil,
+		InvoiceNumber: "INV/B2B-001/99999",
+	}
+	inv3, _ := buildB2BMilestoneInvoice(pureProject, noDueMilestone, issued)
+	if inv3.DueDate == nil {
+		t.Fatalf("expected non-nil DueDate fallback when milestone DueDate is nil")
+	}
+	expectedDue := issued.AddDate(0, 0, 14)
+	if !inv3.DueDate.Equal(expectedDue) {
+		t.Fatalf("expected DueDate %s, got %s", expectedDue, *inv3.DueDate)
+	}
 }

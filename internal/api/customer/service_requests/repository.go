@@ -34,6 +34,17 @@ func (r *ServiceRequestRepositoryStruct) Customer(customerID string) (*entities.
 		return nil, err
 	}
 
+	var svc entities.CustomerService
+	svcErr := r.db.Preload("Product").
+		Where("customer_id = ? AND product_id IS NOT NULL AND product_id <> ''", customerID).
+		Order("created_at DESC").
+		First(&svc).Error
+	if svcErr == nil && svc.ProductID != nil {
+		customer.ProductID = *svc.ProductID
+		customer.Product = svc.Product
+		return customer, nil
+	}
+
 	var device entities.NetworkDevice
 	err := r.db.Preload("Product").
 		Where("customer_id = ? AND product_id IS NOT NULL AND product_id <> ''", customerID).

@@ -7,12 +7,14 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 	"skripsi-be/internal/models/entities"
 )
 
 type Service struct {
 	botToken   string
 	channelMap map[string]string
+	httpClient *http.Client
 }
 
 type Message struct {
@@ -39,6 +41,7 @@ func NewService() *Service {
 	return &Service{
 		botToken:   botToken,
 		channelMap: channelMap,
+		httpClient: &http.Client{Timeout: 10 * time.Second},
 	}
 }
 
@@ -126,7 +129,12 @@ func (ts *Service) sendMessage(channelID string, message string) error {
 		return err
 	}
 
-	resp, err := http.Post(url, "application/json", bytes.NewBuffer(jsonData))
+	client := ts.httpClient
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+
+	resp, err := client.Post(url, "application/json", bytes.NewBuffer(jsonData))
 	if err != nil {
 		log.Printf("Error sending Telegram message: %v", err)
 		return err

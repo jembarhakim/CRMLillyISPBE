@@ -32,11 +32,13 @@ func (h *Handler) List(c *fiber.Ctx) error {
 
 	// Check if history mode is requested (show all tickets regardless of assignment)
 	historyMode := c.Query("history") == "true"
+	mineOnly := c.Query("mine") == "true"
+	scope := c.Query("scope")
 
 	// Normalize role to handle different formats (e.g., "technician" vs "TECHNICIAN")
 	normalizedRole := helpers.NormalizeRole(role)
 
-	log.Printf("Ticket List: user role='%s' (normalized: '%s'), user_id='%s', history_mode=%v", role, normalizedRole, userID, historyMode)
+	log.Printf("Ticket List: user role='%s' (normalized: '%s'), user_id='%s', history_mode=%v, mine=%v, scope=%s", role, normalizedRole, userID, historyMode, mineOnly, scope)
 
 	var items []TicketWithAssignee
 	var err error
@@ -44,8 +46,11 @@ func (h *Handler) List(c *fiber.Ctx) error {
 	// For technicians: filter tickets UNLESS in history mode
 	// In history mode, show all tickets from the table
 	if normalizedRole == "TECHNICIAN" && userID != "" && !historyMode {
-		log.Printf("Ticket List: Filtering for technician %s (current mode)", userID)
-		items, err = h.svc.repo.ListForTechnician(userID)
+		if mineOnly {
+			items, err = h.svc.repo.ListAssignedOrTeamForTechnician(userID)
+		} else {
+			items, err = h.svc.repo.ListForTechnician(userID)
+		}
 	} else {
 		// For other roles (ADMIN, NOC, CUSTOMER_SERVICE) or technicians in history mode: show all tickets
 		log.Printf("Ticket List: Returning all tickets (role=%s, history_mode=%v)", normalizedRole, historyMode)
@@ -56,6 +61,8 @@ func (h *Handler) List(c *fiber.Ctx) error {
 		log.Printf("Ticket List error: %v", err)
 		return helpers.ResponseUtils(c, 500, false, err.Error(), nil)
 	}
+
+	items = filterTicketsForScope(items, scope)
 
 	log.Printf("Ticket List returned %d items", len(items))
 	return helpers.ResponseUtils(c, 200, true, "ok", items)
@@ -71,6 +78,8 @@ func (h *Handler) Create(c *fiber.Ctx) error {
 		Classification   string  `json:"classification"`    // Legacy field for backward compatibility
 		ClassificationID string  `json:"classification_id"` // New field for classification system
 		ImgCS            *string `json:"img_cs"`            // Optional: CS image filename from upload API
+		Priority         string  `json:"priority"`
+		ScheduledAt      string  `json:"scheduled_at"`
 	}
 	if err := c.BodyParser(&in); err != nil {
 		return helpers.ResponseUtils(c, 400, false, err.Error(), nil)
@@ -82,12 +91,19 @@ func (h *Handler) Create(c *fiber.Ctx) error {
 		return helpers.ResponseUtils(c, 401, false, "Tidak terotorisasi", nil)
 	}
 
+	schedAt, schedErr := parseFlexibleDateTime(in.ScheduledAt)
+	if schedErr != nil {
+		return helpers.ResponseUtils(c, 400, false, schedErr.Error(), nil)
+	}
+
 	t := entities.TroubleTicket{
 		CustomerID:  in.CustomerID,
 		Title:       in.Title,
 		Description: in.Description,
 		Type:        in.Type,
 		AssignedTo:  &uid,
+		Priority:    in.Priority,
+		ScheduledAt: schedAt,
 	}
 
 	// Persist CS image filename if provided

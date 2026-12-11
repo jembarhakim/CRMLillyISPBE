@@ -88,12 +88,28 @@ func TestEmbeddedSQLMigrationsLoadAndParse(t *testing.T) {
 
 	found0001 := false
 	found0002 := false
+	found0003 := false
+	found0004 := false
+	found0005 := false
+	found0006 := false
 	for _, entry := range entries {
 		if entry.Name() == "0001_tahap1_audit_and_payment_refs.sql" {
 			found0001 = true
 		}
 		if entry.Name() == "0002_tahap2_quick_wins.sql" {
 			found0002 = true
+		}
+		if entry.Name() == "0003_tahap3_foundation_and_automation.sql" {
+			found0003 = true
+		}
+		if entry.Name() == "0004_tahap4_work_order_and_inventory.sql" {
+			found0004 = true
+		}
+		if entry.Name() == "0005_tahap4_e2e_hotfixes.sql" {
+			found0005 = true
+		}
+		if entry.Name() == "0006_deep_e2e_hotfixes.sql" {
+			found0006 = true
 		}
 		if !strings.HasSuffix(entry.Name(), ".sql") {
 			continue
@@ -117,6 +133,18 @@ func TestEmbeddedSQLMigrationsLoadAndParse(t *testing.T) {
 	}
 	if !found0002 {
 		t.Fatalf("expected 0002_tahap2_quick_wins.sql in embedded sqlmigrations")
+	}
+	if !found0003 {
+		t.Fatalf("expected 0003_tahap3_foundation_and_automation.sql in embedded sqlmigrations")
+	}
+	if !found0004 {
+		t.Fatalf("expected 0004_tahap4_work_order_and_inventory.sql in embedded sqlmigrations")
+	}
+	if !found0005 {
+		t.Fatalf("expected 0005_tahap4_e2e_hotfixes.sql in embedded sqlmigrations")
+	}
+	if !found0006 {
+		t.Fatalf("expected 0006_deep_e2e_hotfixes.sql in embedded sqlmigrations")
 	}
 }
 

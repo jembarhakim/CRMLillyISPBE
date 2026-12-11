@@ -57,6 +57,10 @@ func AutoMigrate() error {
 		&entities.TechnicianTeamMember{},
 		&entities.TicketClassification{},
 		&entities.TroubleTypeRow{},
+		&entities.WorkOrderStatusLog{},
+		&entities.WorkOrderAssignmentLog{},
+		&entities.WorkOrderSLAConfig{},
+		&entities.WorkOrderMaterialUsage{},
 
 		// Broadcast
 		&entities.BroadcastHistory{},
@@ -98,10 +102,13 @@ func AutoMigrate() error {
 		&entities.NetwatchEvent{},
 		&entities.NetwatchConfig{},
 		&entities.DudeDeviceStatus{},
+		&entities.DeviceStatusLog{},
 		&entities.TicketLog{},
 
-		// Router
+		// Router & Worker Infrastructure
 		&entities.RouterJob{},
+		&entities.RouterCredential{},
+		&entities.BackgroundJobLog{},
 
 		// Report
 		&entities.InstallationReportTechnician{},

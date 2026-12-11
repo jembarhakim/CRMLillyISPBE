@@ -31,13 +31,14 @@ func RegisterRoutes(webhookApp, adminApp fiber.Router, db *gorm.DB) {
 		},
 	}))
 
-	adminApp.Get("/", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), handler.ListDevices)
+	adminApp.Get("/", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "NOC", "CUSTOMER_SERVICE", "MANAJEMEN"), handler.ListDevices)
 	adminApp.Post("/import/preview", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.PreviewCSV)
 	adminApp.Post("/import", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.ImportCSV)
 	adminApp.Delete("/maps", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.DeleteMap)
-	adminApp.Put("/:id", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), handler.UpdateDeviceDetails)
-	adminApp.Post("/ping-all", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.StartPingAll)
-	adminApp.Get("/ping-all", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.PingAllStatus)
-	adminApp.Post("/sync", helpers.VerifyToken, helpers.RequireRoles("ADMIN"), handler.StartRouterOSSync)
-	adminApp.Get("/sync", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), handler.RouterOSSyncStatus)
+	adminApp.Put("/:id", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "NOC", "CUSTOMER_SERVICE"), handler.UpdateDeviceDetails)
+	adminApp.Post("/ping-all", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "NOC"), handler.StartPingAll)
+	adminApp.Get("/ping-all", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "NOC", "CUSTOMER_SERVICE", "MANAJEMEN"), handler.PingAllStatus)
+	adminApp.Post("/sync", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "NOC"), handler.StartRouterOSSync)
+	adminApp.Get("/sync", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "NOC", "CUSTOMER_SERVICE", "MANAJEMEN"), handler.RouterOSSyncStatus)
+	adminApp.Get("/status-logs", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "NOC", "CUSTOMER_SERVICE", "MANAJEMEN"), handler.ListStatusLogs)
 }

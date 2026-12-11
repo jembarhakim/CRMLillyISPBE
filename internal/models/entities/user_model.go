@@ -444,9 +444,10 @@ type User struct {
 	Password  string    `json:"password"`
 	RoleId    string    `gorm:"column:role_id;type:varchar(191);index:idx_users_role_id,length:191"`
 	Role      Role      `gorm:"foreignKey:RoleId"`
-	Token     string    `json:"token" gorm:"type:text;default:null"`
-	Phone     string    `json:"phone"`
-	CreatedAt time.Time `json:"createdAt" gorm:"default:CURRENT_TIMESTAMP(3); column:createdAt"`
+	Token      string    `json:"token" gorm:"type:text;default:null"`
+	Phone      string    `json:"phone"`
+	WorkAreaID *string   `json:"work_area_id,omitempty" gorm:"column:work_area_id;type:varchar(191)"`
+	CreatedAt  time.Time `json:"createdAt" gorm:"default:CURRENT_TIMESTAMP(3); column:createdAt"`
 	UpdatedAt time.Time `json:"updatedAt" gorm:"column:updatedAt"`
 	Log       []Log     `json:"log" gorm:"foreignKey:UserID"`
 }

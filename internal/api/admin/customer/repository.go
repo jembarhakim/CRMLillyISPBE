@@ -236,6 +236,7 @@ type CustomerDetailResponse struct {
 	Customer       entities.Customer               `json:"customer"`
 	Installations  []entities.CustomerInstallation `json:"installations"`
 	NetworkDevices []entities.NetworkDevice        `json:"network_devices"`
+	Services       []entities.CustomerService      `json:"services"`
 	Invoices       []entities.Invoice              `json:"invoices,omitempty"`
 }
 
@@ -287,6 +288,11 @@ func (r AdminCustomerRepositoryStruct) FindByIdDetailAdminCustomerRepository(req
 	// Note: Product information is now managed through network_devices table
 	// Customer no longer has direct Product relationship
 
+	// Get customer services (multi-service connections FND-04)
+	customerServices := []entities.CustomerService{}
+	r.db.Preload("Product").Preload("NetworkDevice").Preload("NetworkDevice.Product").
+		Where("customer_id = ?", request.Id).Order("created_at DESC").Find(&customerServices)
+
 	// Get recent invoices for this customer (optional)
 	invoices := []entities.Invoice{}
 	r.db.Where("customer_id = ?", request.Id).Order("createdAt DESC").Limit(10).Find(&invoices)
@@ -295,6 +301,7 @@ func (r AdminCustomerRepositoryStruct) FindByIdDetailAdminCustomerRepository(req
 		Customer:       customer,
 		Installations:  installations,
 		NetworkDevices: networkDevices,
+		Services:       customerServices,
 		Invoices:       invoices,
 	}
 

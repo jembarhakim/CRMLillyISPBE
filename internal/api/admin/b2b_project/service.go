@@ -621,6 +621,12 @@ func buildB2BMilestoneInvoice(project *entities.B2BProject, m *entities.B2BProje
 		}
 	}
 
+	dueDate := m.DueDate
+	if dueDate == nil {
+		fallback := issuedAt.AddDate(0, 0, 14)
+		dueDate = &fallback
+	}
+
 	inv := entities.Invoice{
 		ID:          invoiceID,
 		Amount:      m.Amount,
@@ -629,7 +635,7 @@ func buildB2BMilestoneInvoice(project *entities.B2BProject, m *entities.B2BProje
 		Link:        "/invoice/" + invoiceID,
 		Status:      entities.InvoiceStatusUnpaid,
 		InvoiceDate: &issuedAt,
-		DueDate:     m.DueDate,
+		DueDate:     dueDate,
 	}
 	item := entities.InvoiceItems{
 		ID:        uuid.New().String(),

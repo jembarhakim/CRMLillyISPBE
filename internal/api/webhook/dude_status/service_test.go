@@ -441,3 +441,149 @@ func TestStartPingAllChecksAndBroadcastsDeviceStatus(t *testing.T) {
 		t.Fatalf("broadcast ping status = (%d calls, %+v), want one UP update", broadcaster.calls, broadcaster.status)
 	}
 }
+
+type fakeStatusLogRepository struct {
+	fakeStatusRepository
+	byIP map[string]*entities.DudeDeviceStatus
+	logs []entities.DeviceStatusLog
+}
+
+func (r *fakeStatusLogRepository) Upsert(status DeviceStatus) error {
+	if err := r.fakeStatusRepository.Upsert(status); err != nil {
+		return err
+	}
+	if r.byIP == nil {
+		r.byIP = make(map[string]*entities.DudeDeviceStatus)
+	}
+	r.byIP[status.IPAddress] = &entities.DudeDeviceStatus{
+		ID:        "dev-" + status.IPAddress,
+		Name:      status.DeviceName,
+		IPAddress: status.IPAddress,
+		Status:    status.Status,
+	}
+	return nil
+}
+
+func (r *fakeStatusLogRepository) GetByIP(ipAddress string) (*entities.DudeDeviceStatus, error) {
+	if r.byIP == nil {
+		return nil, nil
+	}
+	return r.byIP[ipAddress], nil
+}
+
+func (r *fakeStatusLogRepository) AppendStatusLog(entry entities.DeviceStatusLog) error {
+	r.logs = append(r.logs, entry)
+	return nil
+}
+
+func (r *fakeStatusLogRepository) ListStatusLogs(ipAddress string, _ int) ([]entities.DeviceStatusLog, error) {
+	return r.logs, nil
+}
+
+func TestReceiveStatusLogsTransitionAndAlertsOnlyOnNewDown(t *testing.T) {
+	repo := &fakeStatusLogRepository{
+		byIP: map[string]*entities.DudeDeviceStatus{
+			"10.3.2.79": {ID: "dev-1", Name: "rnd-polije", IPAddress: "10.3.2.79", Status: "up"},
+		},
+	}
+	broadcaster := &fakeStatusBroadcaster{}
+	svc := NewService(repo, broadcaster)
+
+	alerts := 0
+	svc.alertDown = func(dev DeviceStatus, prev string) bool {
+		alerts++
+		return true
+	}
+
+	// UP -> DOWN should alert once and append log
+	if err := svc.ReceiveStatusWithSource(DeviceStatus{DeviceName: "rnd-polije", IPAddress: "10.3.2.79", Status: "down"}, "webhook"); err != nil {
+		t.Fatalf("ReceiveStatus down error: %v", err)
+	}
+	if alerts != 1 || len(repo.logs) != 1 || !repo.logs[0].AlertSent || repo.logs[0].PreviousStatus != "up" {
+		t.Fatalf("expected 1 down transition & 1 alert, got alerts=%d logs=%+v", alerts, repo.logs)
+	}
+
+	// Repeated DOWN -> DOWN should not alert or spam duplicate log
+	if err := svc.ReceiveStatusWithSource(DeviceStatus{DeviceName: "rnd-polije", IPAddress: "10.3.2.79", Status: "down"}, "icmp"); err != nil {
+		t.Fatalf("ReceiveStatus repeat down error: %v", err)
+	}
+	if alerts != 1 || len(repo.logs) != 1 {
+		t.Fatalf("expected no duplicate alert/log on repeated down, got alerts=%d logs=%d", alerts, len(repo.logs))
+	}
+
+	// DOWN -> UP logs recovery without alert
+	if err := svc.ReceiveStatusWithSource(DeviceStatus{DeviceName: "rnd-polije", IPAddress: "10.3.2.79", Status: "up"}, "routeros_ping"); err != nil {
+		t.Fatalf("ReceiveStatus recovery error: %v", err)
+	}
+	if alerts != 1 || len(repo.logs) != 2 || repo.logs[1].NewStatus != "up" || repo.logs[1].AlertSent {
+		t.Fatalf("unexpected recovery log state: alerts=%d logs=%+v", alerts, repo.logs)
+	}
+}
+
+func TestReceiveStatusSkipsAlertOnFirstDiscoveryDown(t *testing.T) {
+	repo := &fakeStatusLogRepository{
+		byIP: map[string]*entities.DudeDeviceStatus{},
+	}
+	svc := NewService(repo, &fakeStatusBroadcaster{})
+
+	alerts := 0
+	svc.alertDown = func(dev DeviceStatus, prev string) bool {
+		alerts++
+		return true
+	}
+
+	if err := svc.ReceiveStatusWithSource(DeviceStatus{DeviceName: "New Router", IPAddress: "10.9.9.1", Status: "down"}, "webhook"); err != nil {
+		t.Fatalf("ReceiveStatus error: %v", err)
+	}
+	if alerts != 0 {
+		t.Fatalf("expected 0 alerts for brand-new device starting down, got %d", alerts)
+	}
+	if len(repo.logs) != 1 || repo.logs[0].AlertSent || repo.logs[0].NewStatus != "down" {
+		t.Fatalf("expected 1 down log with AlertSent=false, got %+v", repo.logs)
+	}
+}
+
+func TestDispatchNOCDownAlertHonorsCooldownAndRunsAsync(t *testing.T) {
+	repo := &fakeStatusLogRepository{
+		byIP: map[string]*entities.DudeDeviceStatus{
+			"10.3.2.80": {ID: "dev-80", Name: "AP-Utara", IPAddress: "10.3.2.80", Status: "up"},
+		},
+	}
+	svc := NewService(repo, &fakeStatusBroadcaster{})
+	svc.alertCooldown = time.Minute
+
+	dispatched := make(chan DeviceStatus, 4)
+	svc.alertRunner = func(dev DeviceStatus, prev string) {
+		dispatched <- dev
+	}
+
+	// First transition UP -> DOWN triggers async alert
+	if err := svc.ReceiveStatusWithSource(DeviceStatus{DeviceName: "AP-Utara", IPAddress: "10.3.2.80", Status: "down"}, "webhook"); err != nil {
+		t.Fatalf("ReceiveStatus first down error: %v", err)
+	}
+	select {
+	case got := <-dispatched:
+		if got.IPAddress != "10.3.2.80" {
+			t.Fatalf("unexpected dispatched device: %+v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for async NOC alert dispatch")
+	}
+
+	// Recover UP then flap DOWN within cooldown -> suppressed
+	if err := svc.ReceiveStatusWithSource(DeviceStatus{DeviceName: "AP-Utara", IPAddress: "10.3.2.80", Status: "up"}, "webhook"); err != nil {
+		t.Fatalf("ReceiveStatus recovery error: %v", err)
+	}
+	if err := svc.ReceiveStatusWithSource(DeviceStatus{DeviceName: "AP-Utara", IPAddress: "10.3.2.80", Status: "down"}, "webhook"); err != nil {
+		t.Fatalf("ReceiveStatus second down error: %v", err)
+	}
+
+	select {
+	case got := <-dispatched:
+		t.Fatalf("expected cooldown to suppress second alert, but got %+v", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if len(repo.logs) != 3 || !repo.logs[0].AlertSent || repo.logs[2].AlertSent {
+		t.Fatalf("unexpected logs AlertSent flags: %+v", repo.logs)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"skripsi-be/internal/api/admin/recurring_invoice"
+	ticketapi "skripsi-be/internal/api/ticket"
 	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/notifications"
 	"skripsi-be/internal/routes"
@@ -56,6 +57,9 @@ func main() {
 			log.Fatalf("[migration] startup migration failed: %v", err)
 		}
 	}
+	if err := notifications.NewService(database.GetDB()).SeedDefaultTemplates(); err != nil {
+		log.Printf("[notifications] WARNING: failed to seed default templates: %v", err)
+	}
 	app := fiber.New(fiber.Config{
 		JSONEncoder:  json.Marshal,
 		JSONDecoder:  json.Unmarshal,
@@ -77,7 +81,12 @@ func main() {
 
 	// Initialize routes
 	routes.RouteFiber(app)
-	go notifications.StartWorker(database.GetDB())
+	disableEmbeddedWorkers := strings.EqualFold(strings.TrimSpace(os.Getenv("DISABLE_EMBEDDED_WORKERS")), "true")
+	if !disableEmbeddedWorkers {
+		go notifications.StartWorker(database.GetDB())
+	} else {
+		log.Println("[worker] Embedded workers disabled in API server (DISABLE_EMBEDDED_WORKERS=true); expecting standalone cmd/worker")
+	}
 
 	// Auto-connect to the RouterOS API on startup if credentials are available.
 	go func() {
@@ -122,46 +131,61 @@ func main() {
 		}
 	}()
 
-	// Background scheduler: ONLY recurring invoice generation (MikroTik enforcement removed)
-	go func() {
-		run := func() {
-			defer func() {
-				if r := recover(); r != nil {
-					log.Printf("[scheduler] panic: %v", r)
+	// Background scheduler: recurring invoice generation + reminders
+	if !disableEmbeddedWorkers {
+		go func() {
+			run := func() {
+				defer func() {
+					if r := recover(); r != nil {
+						log.Printf("[scheduler] panic: %v", r)
+					}
+				}()
+				start := time.Now()
+				db := database.GetDB()
+				repo := recurring_invoice.NewAdminRecurringInvoiceRepository(db)
+				n, err := repo.ProcessDueRecurringInvoices()
+				dur := time.Since(start)
+				if err != nil {
+					log.Printf("[recurring] run error after %s: %v", dur, err)
+				} else if n > 0 {
+					log.Printf("[recurring] generated %d invoices in %s", n, dur)
 				}
-			}()
-			start := time.Now()
-			db := database.GetDB()
-			repo := recurring_invoice.NewAdminRecurringInvoiceRepository(db)
-			n, err := repo.ProcessDueRecurringInvoices()
-			dur := time.Since(start)
-			if err != nil {
-				log.Printf("[recurring] run error after %s: %v", dur, err)
-			} else if n > 0 {
-				log.Printf("[recurring] generated %d invoices in %s", n, dur)
+				queued, reminderErr := notifications.NewService(db).EnqueueInvoiceReminders(time.Now())
+				if reminderErr != nil {
+					log.Printf("[notifications] invoice reminder enqueue failed: %v", reminderErr)
+				} else if queued > 0 {
+					log.Printf("[notifications] queued %d invoice reminders", queued)
+				}
 			}
-			queued, reminderErr := notifications.NewService(db).EnqueueInvoiceReminders(time.Now())
-			if reminderErr != nil {
-				log.Printf("[notifications] invoice reminder enqueue failed: %v", reminderErr)
-			} else if queued > 0 {
-				log.Printf("[notifications] queued %d invoice reminders", queued)
-			}
-		}
 
-		run()
-		ticker := time.NewTicker(1 * time.Minute)
-		log.Printf("[recurring] scheduler started, interval=1m (mikrotik enforcement disabled)")
-		defer ticker.Stop()
-		for range ticker.C {
 			run()
-		}
-	}()
+			ticker := time.NewTicker(1 * time.Minute)
+			log.Printf("[recurring] scheduler started, interval=1m")
+			defer ticker.Stop()
+			for range ticker.C {
+				run()
+			}
+		}()
 
-	// Start RouterJobs worker
-	go func() {
-		db := database.GetDB()
-		services.StartRouterJobWorker(db)
-	}()
+		// Start RouterJobs worker
+		go func() {
+			db := database.GetDB()
+			services.StartRouterJobWorker(db)
+		}()
+
+		// Background Work Order SLA Escalation monitor (WO-11)
+		go func() {
+			ticker := time.NewTicker(15 * time.Minute)
+			defer ticker.Stop()
+			for range ticker.C {
+				if n, err := ticketapi.CheckAndEscalateOverdueWOs(database.GetDB(), time.Now()); err != nil {
+					log.Printf("[wo-sla] check error: %v", err)
+				} else if n > 0 {
+					log.Printf("[wo-sla] escalated %d overdue work orders", n)
+				}
+			}
+		}()
+	}
 
 	log.Fatal(app.Listen(":3001"))
 }

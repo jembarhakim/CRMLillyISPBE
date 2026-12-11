@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -193,4 +194,18 @@ func (h *Handler) UpdateDeviceDetails(c *fiber.Ctx) error {
 		return helpers.ResponseUtils(c, fiber.StatusInternalServerError, false, "Failed to update device details", nil)
 	}
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Device details updated", device)
+}
+
+func (h *Handler) ListStatusLogs(c *fiber.Ctx) error {
+	limit := 50
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+	logs, err := h.service.ListStatusLogs(c.Query("ip_address"), limit)
+	if err != nil {
+		return helpers.ResponseUtils(c, fiber.StatusInternalServerError, false, "Failed to load device status logs", nil)
+	}
+	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Device status logs retrieved", logs)
 }

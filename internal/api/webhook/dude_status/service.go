@@ -2,13 +2,21 @@ package dude_status
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"log"
 	"math"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
+	"skripsi-be/internal/config/database"
 	"skripsi-be/internal/models/entities"
+	"skripsi-be/internal/notifications"
+	"skripsi-be/internal/telegram"
 
 	"gorm.io/gorm"
 )
@@ -29,20 +37,110 @@ type Service struct {
 	pingMu      sync.Mutex
 	pingState   PingJobStatus
 	pingHost    func(string) (bool, error)
-	syncStartMu sync.Mutex
-	syncMu      sync.Mutex
-	syncState   RouterOSSyncStatus
+	syncStartMu   sync.Mutex
+	syncMu        sync.Mutex
+	syncState     RouterOSSyncStatus
+	alertDown     func(device DeviceStatus, previousStatus string) bool
+	alertMu       sync.Mutex
+	lastAlertAt   map[string]time.Time
+	alertCooldown time.Duration
+	alertSem      chan struct{}
+	alertRunner   func(device DeviceStatus, previousStatus string)
 }
 
 func NewService(repository StatusRepository, broadcaster StatusBroadcaster) *Service {
-	return &Service{
-		repository:  repository,
-		broadcaster: broadcaster,
-		pingHost:    pingIP,
+	cooldown := 300 * time.Second
+	if raw := strings.TrimSpace(os.Getenv("NOC_ALERT_COOLDOWN_SECONDS")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed >= 0 {
+			cooldown = time.Duration(parsed) * time.Second
+		}
 	}
+	svc := &Service{
+		repository:    repository,
+		broadcaster:   broadcaster,
+		pingHost:      pingIP,
+		lastAlertAt:   make(map[string]time.Time),
+		alertCooldown: cooldown,
+		alertSem:      make(chan struct{}, 8),
+		alertRunner:   func(device DeviceStatus, previousStatus string) { sendNOCDownAlert(device, previousStatus) },
+	}
+	svc.alertDown = svc.dispatchNOCDownAlert
+	return svc
+}
+
+func (s *Service) dispatchNOCDownAlert(device DeviceStatus, previousStatus string) bool {
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("NOC_ALERT_ENABLED")), "false") {
+		return false
+	}
+
+	s.alertMu.Lock()
+	if s.lastAlertAt == nil {
+		s.lastAlertAt = make(map[string]time.Time)
+	}
+	if s.alertSem == nil {
+		s.alertSem = make(chan struct{}, 8)
+	}
+	runner := s.alertRunner
+	if runner == nil {
+		runner = func(d DeviceStatus, prev string) { sendNOCDownAlert(d, prev) }
+	}
+	now := time.Now()
+	if s.alertCooldown > 0 {
+		if last, ok := s.lastAlertAt[device.IPAddress]; ok && now.Sub(last) < s.alertCooldown {
+			s.alertMu.Unlock()
+			return false
+		}
+	}
+	select {
+	case s.alertSem <- struct{}{}:
+	default:
+		s.alertMu.Unlock()
+		log.Printf("[noc-alert] alert queue full, dropping alert for %s (%s)", device.DeviceName, device.IPAddress)
+		return false
+	}
+	s.lastAlertAt[device.IPAddress] = now
+	sem := s.alertSem
+	s.alertMu.Unlock()
+
+	go func() {
+		defer func() { <-sem }()
+		runner(device, previousStatus)
+	}()
+	return true
+}
+
+func sendNOCDownAlert(device DeviceStatus, previousStatus string) bool {
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("NOC_ALERT_ENABLED")), "false") {
+		return false
+	}
+	alertText := fmt.Sprintf("🚨 [NOC ALERT - PERANGKAT DOWN]\nPerangkat: %s\nIP: %s\nStatus: %s -> %s\nWaktu: %s",
+		device.DeviceName, device.IPAddress, previousStatus, device.Status, time.Now().Format("2006-01-02 15:04:05"))
+
+	sent := false
+	if err := telegram.NewService().SendCustomNotification("NOC", alertText); err != nil {
+		log.Printf("[noc-alert] telegram alert failed for %s (%s): %v", device.DeviceName, device.IPAddress, err)
+	} else {
+		sent = true
+	}
+
+	if nocPhone := strings.TrimSpace(os.Getenv("NOC_ALERT_WA_PHONE")); nocPhone != "" {
+		if db := database.GetDB(); db != nil {
+			dedup := fmt.Sprintf("noc-down:%s:%d", device.IPAddress, time.Now().Unix()/300)
+			if err := notifications.NewService(db).EnqueueRaw(nocPhone, alertText, "noc_device_down", dedup); err != nil {
+				log.Printf("[noc-alert] whatsapp alert failed for %s: %v", device.IPAddress, err)
+			} else {
+				sent = true
+			}
+		}
+	}
+	return sent
 }
 
 func (s *Service) ReceiveStatus(status DeviceStatus) error {
+	return s.ReceiveStatusWithSource(status, "webhook")
+}
+
+func (s *Service) ReceiveStatusWithSource(status DeviceStatus, source string) error {
 	status.DeviceName = strings.TrimSpace(status.DeviceName)
 	status.IPAddress = strings.TrimSpace(status.IPAddress)
 	status.Status = strings.TrimSpace(status.Status)
@@ -50,11 +148,53 @@ func (s *Service) ReceiveStatus(status DeviceStatus) error {
 		return ErrInvalidStatus
 	}
 	status.Status = normalizeStatus(status.Status)
+	if strings.TrimSpace(source) == "" {
+		source = "webhook"
+	}
+
+	var prevStatus string
+	var prevDeviceID *string
+	var logRepo StatusLogRepository
+	if repo, ok := s.repository.(StatusLogRepository); ok {
+		logRepo = repo
+		if prev, err := logRepo.GetByIP(status.IPAddress); err == nil && prev != nil {
+			prevStatus = normalizeStatus(prev.Status)
+			prevID := prev.ID
+			prevDeviceID = &prevID
+		}
+	}
 
 	if err := s.repository.Upsert(status); err != nil {
 		return err
 	}
+
+	if logRepo != nil && (prevDeviceID == nil || !strings.EqualFold(prevStatus, status.Status)) {
+		alertSent := false
+		if prevDeviceID != nil && prevStatus != "" && !isDownStatus(prevStatus) && isDownStatus(status.Status) && s.alertDown != nil {
+			alertSent = s.alertDown(status, prevStatus)
+		}
+		if err := logRepo.AppendStatusLog(entities.DeviceStatusLog{
+			DeviceID:       prevDeviceID,
+			DeviceName:     status.DeviceName,
+			IPAddress:      status.IPAddress,
+			PreviousStatus: prevStatus,
+			NewStatus:      status.Status,
+			Source:         source,
+			AlertSent:      alertSent,
+			RecordedAt:     time.Now(),
+		}); err != nil {
+			log.Printf("[dude-status] failed to append device status log for %s: %v", status.IPAddress, err)
+		}
+	}
+
 	return s.broadcaster.Broadcast(status)
+}
+
+func (s *Service) ListStatusLogs(ipAddress string, limit int) ([]entities.DeviceStatusLog, error) {
+	if repo, ok := s.repository.(StatusLogRepository); ok {
+		return repo.ListStatusLogs(ipAddress, limit)
+	}
+	return []entities.DeviceStatusLog{}, nil
 }
 
 func (s *Service) ListDevices() ([]entities.DudeDeviceStatus, error) {

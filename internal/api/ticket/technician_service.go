@@ -41,6 +41,9 @@ func (s *Service) UpdateTechnicianStep(ticketID uint64, stepID uint64, technicia
 	if err != nil {
 		return err
 	}
+	if t.IsLocked {
+		return fmt.Errorf("work order sudah diverifikasi dan dikunci; tidak dapat diubah")
+	}
 	if t.NetworkArchitecture == nil || *t.NetworkArchitecture == "" {
 		return fmt.Errorf("network architecture must be selected before progressing")
 	}
@@ -71,6 +74,9 @@ func (s *Service) GetTechnicianStepProgress(ticketID uint64, technicianID string
 
 // MarkTechnicianJobCompleted marks the entire technician job as completed
 func (s *Service) MarkTechnicianJobCompleted(ticketID uint64) error {
+	if t, err := s.repo.GetTicketByID(ticketID); err == nil && t.IsLocked {
+		return fmt.Errorf("work order sudah diverifikasi dan dikunci; tidak dapat diubah")
+	}
 	ok, err := s.repo.AreAllStepsCompleted(ticketID)
 	if err != nil {
 		return err

@@ -57,6 +57,24 @@ type TroubleTicket struct {
 	// Accumulation tracking - number of customers affected by the same problem
 	Accumulation int `gorm:"type:int;default:1" json:"accumulation"` // Default 1 for single customer
 
+	// Tahap 4 Work Order workflow, scheduling, SLA, field report, signature & verification fields
+	WOStage               string     `gorm:"column:wo_stage;type:varchar(32);default:'open'" json:"wo_stage"`
+	Priority              string     `gorm:"column:priority;type:varchar(20);default:'normal'" json:"priority"`
+	ScheduledAt           *time.Time `gorm:"column:scheduled_at;type:datetime(3)" json:"scheduled_at,omitempty"`
+	SLADueAt              *time.Time `gorm:"column:sla_due_at;type:datetime(3)" json:"sla_due_at,omitempty"`
+	SLAEscalatedAt        *time.Time `gorm:"column:sla_escalated_at;type:datetime(3)" json:"sla_escalated_at,omitempty"`
+	OpticalPowerDBm       *float64   `gorm:"column:optical_power_dbm;type:double" json:"optical_power_dbm,omitempty"`
+	ReportLatitude        *float64   `gorm:"column:report_latitude;type:double" json:"report_latitude,omitempty"`
+	ReportLongitude       *float64   `gorm:"column:report_longitude;type:double" json:"report_longitude,omitempty"`
+	CustomerSignaturePath *string    `gorm:"column:customer_signature_path;type:varchar(255)" json:"customer_signature_path,omitempty"`
+	CustomerSignedBy      *string    `gorm:"column:customer_signed_by;type:varchar(191)" json:"customer_signed_by,omitempty"`
+	CustomerSignedAt      *time.Time `gorm:"column:customer_signed_at;type:datetime(3)" json:"customer_signed_at,omitempty"`
+	VerifiedByCS          bool       `gorm:"column:verified_by_cs;type:tinyint(1);default:0" json:"verified_by_cs"`
+	VerifiedByUserID      *string    `gorm:"column:verified_by_user_id;type:varchar(191)" json:"verified_by_user_id,omitempty"`
+	VerifiedAt            *time.Time `gorm:"column:verified_at;type:datetime(3)" json:"verified_at,omitempty"`
+	RejectionReason       *string    `gorm:"column:rejection_reason;type:text" json:"rejection_reason,omitempty"`
+	IsLocked              bool       `gorm:"column:is_locked;type:tinyint(1);default:0" json:"is_locked"`
+
 	// Netwatch integration fields - DISABLED FOR TESTING
 	// CreatedByNetwatch bool            `gorm:"default:false" json:"created_by_netwatch"`
 	// NetwatchEventID   *string         `gorm:"type:varchar(36)" json:"netwatch_event_id"`

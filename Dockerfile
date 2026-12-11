@@ -7,7 +7,8 @@ RUN go mod download
 
 COPY cmd ./cmd
 COPY internal ./internal
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/myapp ./cmd/myapp
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/myapp ./cmd/myapp \
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker
 
 FROM alpine:3.22
 
@@ -19,6 +20,7 @@ RUN apk --no-cache add ca-certificates \
 
 WORKDIR /app
 COPY --from=build --chown=app:app /out/myapp ./myapp
+COPY --from=build --chown=app:app /out/worker ./worker
 COPY --chown=app:app public/ ./public/
 
 USER app

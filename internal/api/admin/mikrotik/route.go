@@ -57,4 +57,13 @@ func MikroTikRoutes(app fiber.Router) {
 	routerOS.Put("/hotspot/users/:name", helpers.RequireRoles("SUPERADMIN", "FINANCE", "NOC"), routerOSHandler.UpdateHotspotUser)
 	routerOS.Delete("/hotspot/users/:name", helpers.RequireRoles("SUPERADMIN", "NOC"), routerOSHandler.DeleteHotspotUser)
 	routerOS.Post("/hotspot/active/:name/kick", helpers.RequireRoles("SUPERADMIN", "FINANCE", "NOC"), routerOSHandler.KickHotspotUser)
+
+	// NET-01: Encrypted router/RADIUS credentials management
+	app.Get("/credentials", helpers.RequireRoles("SUPERADMIN", "NOC", "MANAJEMEN"), routerOSHandler.ListRouterCredentials)
+	app.Post("/credentials", helpers.RequireRoles("SUPERADMIN", "NOC"), routerOSHandler.UpsertRouterCredential)
+	app.Delete("/credentials/:id", helpers.RequireRoles("SUPERADMIN"), routerOSHandler.DeleteRouterCredential)
+
+	// PAY-05: Overdue auto-isolation config & manual/dry-run trigger
+	app.Get("/auto-isolation/config", helpers.RequireRoles("SUPERADMIN", "FINANCE", "NOC", "MANAJEMEN"), routerOSHandler.GetAutoIsolationConfig)
+	app.Post("/auto-isolation/run", helpers.RequireRoles("SUPERADMIN", "FINANCE", "NOC"), routerOSHandler.RunAutoIsolation)
 }

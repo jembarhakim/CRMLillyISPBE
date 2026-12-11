@@ -185,11 +185,11 @@ func (s *Service) runRouterOSSync(client *services.RouterOSAPI, devices []entiti
 			continue
 		}
 
-		if err := s.ReceiveStatus(DeviceStatus{
+		if err := s.ReceiveStatusWithSource(DeviceStatus{
 			DeviceName: device.Name,
 			IPAddress:  device.IPAddress,
 			Status:     statusForPing(device.Status, alive),
-		}); err != nil {
+		}, "routeros_ping"); err != nil {
 			log.Printf("[dude-sync] failed to persist status for %q (%s): %v", device.Name, device.IPAddress, err)
 			s.recordRouterOSSyncResult(false, false, err)
 			if firstErr == nil {

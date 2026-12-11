@@ -6,6 +6,7 @@ import (
 	"skripsi-be/internal/models/entities"
 	"skripsi-be/internal/notifications"
 	"skripsi-be/internal/telegram"
+	"strings"
 	"time"
 )
 
@@ -38,6 +39,16 @@ func (s *Service) CreateCS(input entities.TroubleTicket, classification string) 
 
 	// Set classification based on CS input
 	input.SetClassification(classification)
+	if strings.TrimSpace(input.WOStage) == "" {
+		input.WOStage = "open"
+	}
+	if strings.TrimSpace(input.Priority) == "" {
+		input.Priority = "normal"
+	}
+	if input.SLADueAt == nil && s.repo.DB != nil {
+		due := ComputeSLADueAt(s.repo.DB, input.ClassificationID, input.Priority, time.Now())
+		input.SLADueAt = &due
+	}
 
 	if err := s.repo.Create(&input); err != nil {
 		return nil, err
@@ -327,6 +338,9 @@ func (s *Service) AddTechnicianNote(id uint64, note string, imgTechBf *string, i
 	if err != nil {
 		return nil, err
 	}
+	if t.IsLocked {
+		return nil, fmt.Errorf("work order sudah diverifikasi dan dikunci; tidak dapat diubah")
+	}
 
 	// Update the technician note field
 	t.TechnicianNote = &note
@@ -384,7 +398,7 @@ func (s *Service) MarkTechnicianOTW(id uint64, technicianUserID string) (*entiti
 		t.AssignedTo = &technicianUserID
 	}
 	if t.Status == "unfinished" || t.Status == "ongoing" {
-		t.Status = "on_progress"
+		t.Status = "ongoing"
 	}
 	if err := s.repo.Save(t); err != nil {
 		return nil, err
@@ -440,24 +454,46 @@ func (s *Service) VerifyAndClose(ticketID uint64, csUserID string) (*entities.Tr
 		return nil, err
 	}
 	now := time.Now() // get current time
+	prevStage := NormalizeWOStage(t.WOStage)
 	t.Status = "finished"
-	// mark verified fields if present in DB
-	// using raw SQL update for portability if fields exist
+	t.WOStage = "verified"
+	t.IsLocked = true
+	t.VerifiedByCS = true
+	if csUserID != "" {
+		t.VerifiedByUserID = &csUserID
+	}
+	t.VerifiedAt = &now
+	t.RejectionReason = nil
+
 	if err := s.repo.DB.Model(&entities.TroubleTicket{}).Where("id = ?", ticketID).
 		Updates(map[string]interface{}{
 			"status":                "finished",
+			"wo_stage":              "verified",
+			"is_locked":             1,
 			"verified_by_cs":        1,
+			"verified_by_user_id":   csUserID,
 			"verified_at":           now,
+			"rejection_reason":      nil,
 			"current_assignee_role": t.CurrentAssignee, // keep
 		}).Error; err != nil {
 		return nil, err
 	}
+	_ = s.repo.DB.Create(&entities.WorkOrderStatusLog{
+		TicketID:   ticketID,
+		FromStatus: prevStage,
+		ToStatus:   "verified",
+		ChangedBy:  csUserID,
+		Reason:     "Diverifikasi oleh koordinator",
+	}).Error
 	notifications.QueueTicketCompleted(s.repo.DB, t, "ticket_resolved")
 	return t, nil
 }
 
 // MarkTechnicianCompleted allows technician to mark their work as completed
 func (s *Service) MarkTechnicianCompleted(ticketID uint64, technicianUserID string) (*entities.TroubleTicket, error) {
+	if current, err := s.repo.ByID(ticketID); err == nil && current.IsLocked {
+		return nil, fmt.Errorf("work order sudah diverifikasi dan dikunci; tidak dapat diubah")
+	}
 	// Use repository method to mark technician completed
 	ticket, err := s.repo.MarkTechnicianCompleted(ticketID, technicianUserID)
 	if err != nil {
