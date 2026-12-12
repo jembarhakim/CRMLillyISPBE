@@ -15,6 +15,7 @@ type CustomerService struct {
 	DeviceID               *string               `gorm:"column:device_id;type:varchar(191);index:idx_customer_services_device_id" json:"device_id,omitempty"`
 	ProductID              *string               `gorm:"column:product_id;type:varchar(191);index:idx_customer_services_product_id" json:"product_id,omitempty"`
 	RouterID               *string               `gorm:"column:router_id;type:varchar(191)" json:"router_id,omitempty"`
+	ODPNodeID              *string               `gorm:"column:odp_node_id;type:varchar(191);index:idx_customer_services_odp_node_id" json:"odp_node_id,omitempty"`
 	ODPCode                *string               `gorm:"column:odp_code;type:varchar(100)" json:"odp_code,omitempty"`
 	ServiceLabel           *string               `gorm:"column:service_label;type:varchar(191)" json:"service_label,omitempty"`
 	IPAddress              *string               `gorm:"column:ip_address;type:varchar(64)" json:"ip_address,omitempty"`

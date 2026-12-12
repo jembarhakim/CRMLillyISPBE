@@ -10,6 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"skripsi-be/internal/api/admin/bandwidth"
+	"skripsi-be/internal/api/admin/incidents"
+	"skripsi-be/internal/api/admin/invoice"
+	"skripsi-be/internal/api/admin/items_transaction"
+	"skripsi-be/internal/api/admin/optical"
 	"skripsi-be/internal/api/admin/recurring_invoice"
 	ticketapi "skripsi-be/internal/api/ticket"
 	"skripsi-be/internal/config/database"
@@ -182,6 +187,27 @@ func main() {
 					log.Printf("[wo-sla] check error: %v", err)
 				} else if n > 0 {
 					log.Printf("[wo-sla] escalated %d overdue work orders", n)
+				}
+			}
+		}()
+
+		// Tahap 5 & 6 embedded background monitors
+		go func() {
+			tInc := time.NewTicker(1 * time.Minute)
+			tSlow := time.NewTicker(1 * time.Hour)
+			defer tInc.Stop()
+			defer tSlow.Stop()
+			for {
+				select {
+				case <-tInc.C:
+					db := database.GetDB()
+					_, _, _ = incidents.EvaluateMassIncidents(db, 5, 3)
+				case <-tSlow.C:
+					db := database.GetDB()
+					_, _ = optical.EvaluateOpticalAlerts(db, time.Now())
+					_, _ = items_transaction.CheckAndAlertLowStock(db, time.Now())
+					_, _ = invoice.ApplyLateFees(db, time.Now(), false, false)
+					_, _ = bandwidth.PruneOldSamples(db, 30)
 				}
 			}
 		}()

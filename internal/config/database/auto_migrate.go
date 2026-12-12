@@ -110,6 +110,22 @@ func AutoMigrate() error {
 		&entities.RouterCredential{},
 		&entities.BackgroundJobLog{},
 
+		// Tahap 5: Topology GIS, Optical & Mass Incidents
+		&entities.TopologyNode{},
+		&entities.NetworkLink{},
+		&entities.ONUReading{},
+		&entities.OpticalAlertRule{},
+		&entities.OpticalAlertLog{},
+		&entities.MassIncident{},
+		&entities.MassIncidentAffected{},
+
+		// Tahap 6: Late Fee, Bandwidth MRTG, FAQ Chatbot & Low Stock Alerts
+		&entities.LateFeeConfig{},
+		&entities.InvoiceLateFeeLog{},
+		&entities.BandwidthSample{},
+		&entities.FAQArticle{},
+		&entities.LowStockAlertLog{},
+
 		// Report
 		&entities.InstallationReportTechnician{},
 		&entities.InstallationProvisioningLog{},

@@ -88,6 +88,8 @@ type CreateReportInstallationRequest struct {
 	// Tahap 4: Optional field optical attenuation (dBm) & consumable materials (INV-03, WO-06)
 	OpticalPowerDBm *float64             `form:"optical_power_dbm" json:"optical_power_dbm,omitempty"`
 	Materials       []MaterialUsageInput `json:"materials,omitempty"`
+	ODPNodeID       string               `form:"odp_node_id" json:"odp_node_id,omitempty"`
+	ODPCode         string               `form:"odp_code" json:"odp_code,omitempty"`
 }
 
 // MaterialUsageInput captures consumable items (dropcore cable, connectors, pigtails) used on PSB (INV-03).

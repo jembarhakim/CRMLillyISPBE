@@ -4,8 +4,10 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"skripsi-be/internal/api/admin/topology"
 	"skripsi-be/internal/models/entities"
 	"skripsi-be/internal/services"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -415,11 +417,36 @@ func (r *ReportInstallationRepository) CreateReportInstallationRepository(reques
 			log.Printf("Auto-populated device_id with network device: %s for customer service", *deviceID)
 		}
 
+		var odpNodeIDPtr *string
+		var odpCodePtr *string
+		if strings.TrimSpace(request.ODPNodeID) != "" {
+			v := strings.TrimSpace(request.ODPNodeID)
+			odpNodeIDPtr = &v
+		} else if strings.TrimSpace(request.ODPCode) != "" {
+			var matchedODP entities.TopologyNode
+			if err := tx.Where("code = ? AND node_type = ?", strings.TrimSpace(request.ODPCode), "odp").First(&matchedODP).Error; err == nil {
+				odpNodeIDPtr = &matchedODP.ID
+				c := matchedODP.Code
+				odpCodePtr = &c
+			} else {
+				c := strings.TrimSpace(request.ODPCode)
+				odpCodePtr = &c
+			}
+		}
+		if odpNodeIDPtr != nil {
+			if err := topology.ReserveODPPort(tx, *odpNodeIDPtr); err != nil {
+				tx.Rollback()
+				return installation, err
+			}
+		}
+
 		customerService := entities.CustomerService{
 			ID:                     "",
 			CustomerID:             request.CustomerID,
 			CustomerInstallationID: &installation.ID,
 			DeviceID:               deviceID,
+			ODPNodeID:              odpNodeIDPtr,
+			ODPCode:                odpCodePtr,
 			CableType:              stringToPtr(request.CableType),
 			CableLength:            stringToFloat(request.CableLength), // Use the provided cable length or nil
 			EndPortType:            stringToPtr(request.EndPortType),

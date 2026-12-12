@@ -92,6 +92,8 @@ func TestEmbeddedSQLMigrationsLoadAndParse(t *testing.T) {
 	found0004 := false
 	found0005 := false
 	found0006 := false
+	found0007 := false
+	found0008 := false
 	for _, entry := range entries {
 		if entry.Name() == "0001_tahap1_audit_and_payment_refs.sql" {
 			found0001 = true
@@ -110,6 +112,12 @@ func TestEmbeddedSQLMigrationsLoadAndParse(t *testing.T) {
 		}
 		if entry.Name() == "0006_deep_e2e_hotfixes.sql" {
 			found0006 = true
+		}
+		if entry.Name() == "0007_tahap5_gis_monitoring_and_warroom.sql" {
+			found0007 = true
+		}
+		if entry.Name() == "0008_tahap6_backlog_advanced.sql" {
+			found0008 = true
 		}
 		if !strings.HasSuffix(entry.Name(), ".sql") {
 			continue
@@ -145,6 +153,12 @@ func TestEmbeddedSQLMigrationsLoadAndParse(t *testing.T) {
 	}
 	if !found0006 {
 		t.Fatalf("expected 0006_deep_e2e_hotfixes.sql in embedded sqlmigrations")
+	}
+	if !found0007 {
+		t.Fatalf("expected 0007_tahap5_gis_monitoring_and_warroom.sql in embedded sqlmigrations")
+	}
+	if !found0008 {
+		t.Fatalf("expected 0008_tahap6_backlog_advanced.sql in embedded sqlmigrations")
 	}
 }
 

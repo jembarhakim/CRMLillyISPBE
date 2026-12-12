@@ -48,6 +48,8 @@ func AdminDashboardRoute(app fiber.Router) {
 
 	fmt.Println("🔧 [DEBUG] AdminDashboardRoute: Registering unpaid-customers-list endpoint...")
 	app.Get("unpaid-customers-list", handler.GetUnpaidCustomersList)
+	app.Get("war-room", handler.GetWarRoom)
+	app.Get("executive-kpi", handler.GetExecutiveKPI)
 	fmt.Println("🔧 [DEBUG] AdminDashboardRoute: unpaid-customers-list endpoint registered successfully")
 
 	// analityc := app.Group("analytic-graph")

@@ -21,6 +21,8 @@ type ItemsTransactionHandlerInterface interface {
 	CreateTransferHandler(c *fiber.Ctx) error
 	GetStockBalanceHandler(c *fiber.Ctx) error
 	GetStockMutationsHandler(c *fiber.Ctx) error
+	GetReorderListHandler(c *fiber.Ctx) error
+	CheckLowStockAlertsHandler(c *fiber.Ctx) error
 }
 
 type ItemsTransactionHandlerStruct struct {

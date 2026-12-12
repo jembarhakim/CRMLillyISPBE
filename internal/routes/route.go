@@ -9,13 +9,16 @@ import (
 	assettransaction "skripsi-be/internal/api/admin/asset_transaction"
 	auditlog "skripsi-be/internal/api/admin/audit_log"
 	b2bproject "skripsi-be/internal/api/admin/b2b_project"
+	"skripsi-be/internal/api/admin/bandwidth"
 	"skripsi-be/internal/api/admin/company"
 	"skripsi-be/internal/api/admin/customer"
 	customerinstallation "skripsi-be/internal/api/admin/customer/installation"
 	"skripsi-be/internal/api/admin/dashboard"
+	"skripsi-be/internal/api/admin/faq"
 	"skripsi-be/internal/api/admin/feature"
 	fieldpayment "skripsi-be/internal/api/admin/field_payment"
 	"skripsi-be/internal/api/admin/geocoding"
+	"skripsi-be/internal/api/admin/incidents"
 	"skripsi-be/internal/api/admin/inventory"
 	"skripsi-be/internal/api/admin/invoice"
 	itemscatalog "skripsi-be/internal/api/admin/items_catalog"
@@ -24,10 +27,12 @@ import (
 	networkdevice "skripsi-be/internal/api/admin/network-device"
 	network_monitoring "skripsi-be/internal/api/admin/network_monitoring"
 	notificationsapi "skripsi-be/internal/api/admin/notifications"
+	"skripsi-be/internal/api/admin/optical"
 	"skripsi-be/internal/api/admin/product"
 	"skripsi-be/internal/api/admin/recurring_invoice"
 	"skripsi-be/internal/api/admin/report"
 	"skripsi-be/internal/api/admin/role"
+	"skripsi-be/internal/api/admin/topology"
 	"skripsi-be/internal/api/admin/transaction"
 	usermanagement "skripsi-be/internal/api/admin/user-management"
 	authapi "skripsi-be/internal/api/auth"
@@ -109,6 +114,12 @@ func RouteFiber(app *fiber.App) {
 	servicerequests.AdminServiceRequestRoute(admin.Group("/service-requests"))
 	// B2B Incidental Project — Sprint 6 (master, quotation, milestone, margin, WO/BAST)
 	b2bproject.AdminB2BProjectRoute(admin.Group("/b2b-project"))
+	// Tahap 5 & 6 routes
+	topology.AdminTopologyRoute(admin.Group("/topology"))
+	optical.AdminOpticalRoute(admin.Group("/optical"))
+	incidents.AdminIncidentsRoute(admin.Group("/incidents"))
+	bandwidth.AdminBandwidthRoute(admin.Group("/bandwidth"))
+	faq.AdminFAQRoute(admin.Group("/faq"))
 	// Network Monitoring routes
 	networkMonitoringHandler := network_monitoring.NewNetworkMonitoringHandler(
 		services.NewNetworkMonitoringAssistant(database.GetDB(), services.GetSharedMikroTikService()),
@@ -132,6 +143,8 @@ func RouteFiber(app *fiber.App) {
 	customerdashboard.CustomerDashboardRoute(customer.Group("/dashboard"))
 	customertickets.CustomerTicketRoute(customer.Group("/tickets"))
 	servicerequests.CustomerServiceRequestRoute(customer.Group("/service-requests"))
+	incidents.CustomerOutagesRoute(customer.Group("/outages"))
+	faq.CustomerFAQRoute(customer.Group("/faq"))
 
 	// Customer monitoring routes
 	monitoring.RouteCustomerMonitoring(app)

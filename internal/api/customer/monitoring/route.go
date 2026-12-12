@@ -31,6 +31,7 @@ func RouteCustomerMonitoring(app *fiber.App) {
 	// which only helpers.CustomerVerifyToken sets. Using AdminAuthMiddleware here
 	// made every customer request fail with 401 and force a logout in the portal.
 	customerMonitoring.Get("/history", helpers.CustomerVerifyToken, handler.GetConnectionHistory)
+	customerMonitoring.Get("/bandwidth", helpers.CustomerVerifyToken, handler.GetCustomerBandwidth)
 
 	// WebSocket endpoint for real-time monitoring. Browsers cannot attach an
 	// Authorization header to a WS handshake, so this stays unauthenticated.

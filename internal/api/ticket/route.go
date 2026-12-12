@@ -21,6 +21,8 @@ func TicketRoutes(api fiber.Router) {
 	log.Println("TicketRoutes: Created /tickets group")
 
 	g.Get("/", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN"), h.List)
+	g.Get("/map-markers", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "MANAJEMEN"), h.GetWOMapMarkers)
+	g.Get("/calendar", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "SUPERADMIN", "CUSTOMER_SERVICE", "NOC", "TECHNICIAN", "MANAJEMEN"), h.GetWOCalendar)
 	g.Post("/", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), h.Create)
 
 	g.Post("/:id/send-to-noc", helpers.VerifyToken, helpers.RequireRoles("ADMIN", "CUSTOMER_SERVICE"), h.SendToNOC)

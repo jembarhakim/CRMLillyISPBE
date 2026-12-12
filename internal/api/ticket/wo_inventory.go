@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"skripsi-be/internal/api/admin/topology"
 	"skripsi-be/internal/audit"
 	"skripsi-be/internal/helpers"
 	"skripsi-be/internal/models/entities"
@@ -495,9 +496,16 @@ func (h *Handler) DismantleReturnAssets(c *fiber.Ctx) error {
 		}
 
 		if req.DeactivateServices {
+			var servicesList []entities.CustomerService
+			_ = tx.Where("customer_id = ? AND user_status = ?", t.CustomerID, "Active").Find(&servicesList).Error
+			for _, svc := range servicesList {
+				if svc.ODPNodeID != nil && *svc.ODPNodeID != "" {
+					_ = topology.ReleaseODPPort(tx, *svc.ODPNodeID)
+				}
+			}
 			_ = tx.Model(&entities.CustomerService{}).
 				Where("customer_id = ? AND user_status = ?", t.CustomerID, "Active").
-				Update("user_status", "Inactive").Error
+				Updates(map[string]any{"user_status": "Inactive", "odp_node_id": nil}).Error
 		}
 		return nil
 	})

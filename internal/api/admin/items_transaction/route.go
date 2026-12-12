@@ -26,9 +26,10 @@ func ItemsTransactionRoute(router fiber.Router) {
 	// INV-02: stock transfer between holders.
 	router.Post("/transfers", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN"), handler.CreateTransferHandler)
 
-	// INV-02 (read only): stock per holder and mutation history. Both paths have two segments, so
-	// the "/:id" route above cannot capture them.
+	// INV-02 & INV-04: stock per holder, mutations, reorder list & low stock alerts.
 	router.Get("/stock/balance", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN", "NOC", "MANAJEMEN"), handler.GetStockBalanceHandler)
 	router.Get("/stock/mutations", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN", "NOC", "MANAJEMEN"), handler.GetStockMutationsHandler)
+	router.Get("/stock/reorder-list", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "TECHNICIAN", "NOC", "MANAJEMEN"), handler.GetReorderListHandler)
+	router.Post("/stock/check-low-alerts", helpers.VerifyToken, helpers.RequireRoles("SUPERADMIN", "CUSTOMER_SERVICE", "MANAJEMEN"), handler.CheckLowStockAlertsHandler)
 }
 

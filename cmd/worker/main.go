@@ -11,6 +11,11 @@ import (
 	"syscall"
 	"time"
 
+	"skripsi-be/internal/api/admin/bandwidth"
+	"skripsi-be/internal/api/admin/incidents"
+	"skripsi-be/internal/api/admin/invoice"
+	"skripsi-be/internal/api/admin/items_transaction"
+	"skripsi-be/internal/api/admin/optical"
 	"skripsi-be/internal/api/admin/recurring_invoice"
 	ticketapi "skripsi-be/internal/api/ticket"
 	"skripsi-be/internal/config/database"
@@ -114,6 +119,91 @@ func main() {
 					return "", nil
 				}
 				return fmt.Sprintf("escalated=%d", escalated), nil
+			},
+		},
+		worker.JobSpec{
+			Name:           "mass_incident_detector",
+			Interval:       1 * time.Minute,
+			MaxRetries:     1,
+			BaseBackoff:    3 * time.Second,
+			RunImmediately: false,
+			Run: func(_ context.Context) (string, error) {
+				created, resolved, err := incidents.EvaluateMassIncidents(db, 5, 3)
+				if err != nil {
+					return "", err
+				}
+				if created == 0 && resolved == 0 {
+					return "", nil
+				}
+				return fmt.Sprintf("created=%d resolved=%d", created, resolved), nil
+			},
+		},
+		worker.JobSpec{
+			Name:           "optical_threshold_monitor",
+			Interval:       10 * time.Minute,
+			MaxRetries:     1,
+			BaseBackoff:    5 * time.Second,
+			RunImmediately: false,
+			Run: func(_ context.Context) (string, error) {
+				sent, err := optical.EvaluateOpticalAlerts(db, time.Now())
+				if err != nil {
+					return "", err
+				}
+				if sent == 0 {
+					return "", nil
+				}
+				return fmt.Sprintf("alerts=%d", sent), nil
+			},
+		},
+		worker.JobSpec{
+			Name:           "minimum_stock_alert",
+			Interval:       1 * time.Hour,
+			MaxRetries:     1,
+			BaseBackoff:    5 * time.Second,
+			RunImmediately: false,
+			Run: func(_ context.Context) (string, error) {
+				alerted, err := items_transaction.CheckAndAlertLowStock(db, time.Now())
+				if err != nil {
+					return "", err
+				}
+				if alerted == 0 {
+					return "", nil
+				}
+				return fmt.Sprintf("alerted=%d", alerted), nil
+			},
+		},
+		worker.JobSpec{
+			Name:           "late_fee_processor",
+			Interval:       6 * time.Hour,
+			MaxRetries:     1,
+			BaseBackoff:    5 * time.Second,
+			RunImmediately: false,
+			Run: func(_ context.Context) (string, error) {
+				rep, err := invoice.ApplyLateFees(db, time.Now(), false, false)
+				if err != nil {
+					return "", err
+				}
+				if rep.AppliedCount == 0 {
+					return "", nil
+				}
+				return fmt.Sprintf("applied=%d total=%d", rep.AppliedCount, rep.TotalFeeAmount), nil
+			},
+		},
+		worker.JobSpec{
+			Name:           "bandwidth_retention_pruner",
+			Interval:       12 * time.Hour,
+			MaxRetries:     1,
+			BaseBackoff:    5 * time.Second,
+			RunImmediately: false,
+			Run: func(_ context.Context) (string, error) {
+				deleted, err := bandwidth.PruneOldSamples(db, 30)
+				if err != nil {
+					return "", err
+				}
+				if deleted == 0 {
+					return "", nil
+				}
+				return fmt.Sprintf("pruned=%d", deleted), nil
 			},
 		},
 	)

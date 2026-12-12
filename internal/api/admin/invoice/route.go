@@ -28,4 +28,9 @@ func AdminInvoiceRoute(app fiber.Router) {
 	// Router job status & retry endpoints (minimal)
 	app.Get("/:id/router-jobs", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN", "CUSTOMER_SERVICE"), handler.GetRouterJobsByInvoice)
 	app.Post("/:id/router-jobs/retry", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.RetryRouterJobsByInvoice)
+
+	// PAY-04: Late fee config & manual/dry-run trigger (2-segment paths don't collide with /:id)
+	app.Get("/late-fee/config", helpers.RequireRoles("SUPERADMIN", "FINANCE", "MANAJEMEN"), handler.GetLateFeeConfigHandler)
+	app.Put("/late-fee/config", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.UpdateLateFeeConfigHandler)
+	app.Post("/late-fee/run", helpers.RequireRoles("SUPERADMIN", "FINANCE"), handler.RunLateFeeHandler)
 }

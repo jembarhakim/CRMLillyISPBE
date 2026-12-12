@@ -271,6 +271,7 @@ type Customer struct {
 	Product               *Products  `gorm:"-" json:"product"`
 	IsInternet            string     `gorm:"column:is_internet;default:yes" json:"is_internet"`
 	IsCollaborator        string     `gorm:"column:is_collaborator;default:no" json:"is_collaborator"`
+	ExemptLateFee         bool       `gorm:"column:exempt_late_fee;type:tinyint(1);not null;default:0" json:"exempt_late_fee"`
 	OntSerialNumber       *string    `gorm:"-" json:"ont_serial_number,omitempty"`
 
 	// One-to-Many relationship with CustomerInstallation
