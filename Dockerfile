@@ -26,4 +26,6 @@ COPY --chown=app:app public/ ./public/
 USER app
 
 EXPOSE 3001
+HEALTHCHECK --interval=5s --timeout=3s --start-period=15s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:3001/api/health >/dev/null 2>&1 || exit 1
 CMD ["./myapp"]

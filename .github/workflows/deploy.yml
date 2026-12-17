@@ -5,6 +5,10 @@ on:
     branches:
       - main
 
+concurrency:
+  group: deploy-backend-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -27,8 +31,8 @@ jobs:
           context: .
           push: true
           tags: sihiy1/crm-lilly-be:latest
-          cache-from: type=registry,ref=sihiy1/crm-lilly-be:buildcache
-          cache-to: type=registry,ref=sihiy1/crm-lilly-be:buildcache,mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Deploy to VM 711 via SSH
         uses: appleboy/ssh-action@v1.0.3
@@ -37,9 +41,17 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
-            cd /opt
-            docker compose pull crm-backend
-            docker compose up -d --no-deps crm-backend
-            sleep 3
-            docker compose logs --tail=50 crm-backend
-            docker image prune -f
+            set -e
+            if [ -x /opt/deploy-zero-downtime.sh ]; then
+              /opt/deploy-zero-downtime.sh crm-backend
+            else
+              flock /tmp/crm-deploy.lock bash -c '
+                set -e
+                cd /opt
+                docker compose pull crm-backend
+                docker compose up -d --no-deps crm-backend
+                sleep 3
+                docker exec nginx-proxy-manager nginx -s reload || true
+                docker compose logs --tail=50 crm-backend
+              '
+            fi

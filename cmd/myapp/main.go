@@ -6,8 +6,10 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"skripsi-be/internal/api/admin/bandwidth"
@@ -213,7 +215,26 @@ func main() {
 		}()
 	}
 
-	log.Fatal(app.Listen(":3001"))
+	listenErr := make(chan error, 1)
+	go func() {
+		if err := app.Listen(":3001"); err != nil {
+			listenErr <- err
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+
+	select {
+	case err := <-listenErr:
+		log.Fatalf("[server] listen failed: %v", err)
+	case sig := <-quit:
+		log.Printf("[server] received signal %v, draining in-flight requests...", sig)
+		if err := app.ShutdownWithTimeout(10 * time.Second); err != nil {
+			log.Printf("[server] graceful shutdown error: %v", err)
+		}
+		log.Printf("[server] graceful shutdown complete")
+	}
 }
 
 func parseRouterOSAPIPort(portStr string) (int, error) {

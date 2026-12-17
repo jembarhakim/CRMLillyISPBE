@@ -10,3 +10,6 @@ public/uploads/**
 *.dll
 *.so
 *.dylib
+*.xlsx
+*.xls
+scratch/
