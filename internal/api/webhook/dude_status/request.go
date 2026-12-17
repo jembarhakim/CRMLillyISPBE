@@ -4,6 +4,7 @@ type DeviceStatus struct {
 	DeviceName string `json:"device_name"`
 	IPAddress  string `json:"ip_address"`
 	Status     string `json:"status"`
+	MapName    string `json:"map_name,omitempty"`
 }
 
 type UpdateDeviceDetailsRequest struct {

@@ -144,6 +144,7 @@ func (s *Service) ReceiveStatusWithSource(status DeviceStatus, source string) er
 	status.DeviceName = strings.TrimSpace(status.DeviceName)
 	status.IPAddress = strings.TrimSpace(status.IPAddress)
 	status.Status = strings.TrimSpace(status.Status)
+	status.MapName = normalizeMapName(status.MapName)
 	if status.DeviceName == "" || status.IPAddress == "" || status.Status == "" {
 		return ErrInvalidStatus
 	}
@@ -340,4 +341,30 @@ func statusForPing(previousStatus string, alive bool) string {
 		return previousStatus
 	}
 	return "up"
+}
+
+// normalizeMapName cleans map_name values sent by The Dude's [Device.NetMaps] variable.
+// Unexpanded placeholders like "[Device.NetMaps]" or "%map" resolve to "".
+// When a device belongs to multiple maps (comma/semicolon separated), the first non-empty map is kept.
+func normalizeMapName(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if (strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]")) || strings.HasPrefix(trimmed, "%") {
+		return ""
+	}
+	for _, part := range strings.FieldsFunc(trimmed, func(r rune) bool {
+		return r == ',' || r == ';' || r == '\n' || r == '\r'
+	}) {
+		candidate := strings.TrimSpace(part)
+		if candidate == "" {
+			continue
+		}
+		if (strings.HasPrefix(candidate, "[") && strings.HasSuffix(candidate, "]")) || strings.HasPrefix(candidate, "%") {
+			continue
+		}
+		return candidate
+	}
+	return ""
 }

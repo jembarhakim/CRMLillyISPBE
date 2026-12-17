@@ -5,12 +5,31 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"skripsi-be/internal/models/entities"
 	"skripsi-be/internal/services"
 )
+
+const defaultRouterOSMaxPingDevices = 250
+
+func routerOSMaxPingDevices() int {
+	raw := strings.TrimSpace(os.Getenv("DUDE_ROUTEROS_PING_MAX_DEVICES"))
+	if raw == "" {
+		return defaultRouterOSMaxPingDevices
+	}
+	val, err := strconv.Atoi(raw)
+	if err != nil {
+		return defaultRouterOSMaxPingDevices
+	}
+	if val < 0 {
+		return 0
+	}
+	return val
+}
 
 var (
 	ErrRouterOSSyncRunning  = errors.New("RouterOS status sync is already running")
@@ -57,9 +76,9 @@ func (s *Service) StartRouterOSSync(client *services.RouterOSAPI) (RouterOSSyncS
 	}
 	s.syncMu.Unlock()
 
-	devices, err := s.repository.ListImported()
+	devices, err := s.repository.List()
 	if err != nil {
-		return RouterOSSyncStatus{}, fmt.Errorf("list imported devices for RouterOS sync: %w", err)
+		return RouterOSSyncStatus{}, fmt.Errorf("list devices for RouterOS sync: %w", err)
 	}
 	if len(devices) == 0 {
 		return RouterOSSyncStatus{}, ErrNoPingTargets
@@ -75,12 +94,39 @@ func (s *Service) StartRouterOSSync(client *services.RouterOSAPI) (RouterOSSyncS
 		log.Printf("[dude-sync] %v", namesErr)
 	}
 
-	devices, err = s.repository.ListImported()
+	devices, err = s.repository.List()
 	if err != nil {
-		return RouterOSSyncStatus{}, fmt.Errorf("reload imported devices after name sync: %w", err)
+		return RouterOSSyncStatus{}, fmt.Errorf("reload devices after name sync: %w", err)
 	}
 	if len(devices) == 0 {
 		return RouterOSSyncStatus{}, ErrNoPingTargets
+	}
+
+	maxPing := routerOSMaxPingDevices()
+	if maxPing <= 0 || len(devices) > maxPing {
+		now := time.Now()
+		s.syncMu.Lock()
+		defer s.syncMu.Unlock()
+		if s.syncState.Running {
+			return s.syncState, ErrRouterOSSyncRunning
+		}
+		errMsg := ""
+		if namesErr != nil {
+			errMsg = namesErr.Error()
+		}
+		s.syncState = RouterOSSyncStatus{
+			Enabled:         true,
+			Running:         false,
+			IntervalSeconds: s.syncState.IntervalSeconds,
+			Total:           len(devices),
+			Completed:       len(devices),
+			NamesUpdated:    namesUpdated,
+			LastStartedAt:   now,
+			LastFinishedAt:  now,
+			LastError:       errMsg,
+		}
+		log.Printf("[dude-sync] synced %d names via /dude/device/print; skipped per-IP RouterOS ping (%d devices > limit %d, relying on The Dude webhooks)", namesUpdated, len(devices), maxPing)
+		return s.syncState, nil
 	}
 
 	s.syncMu.Lock()

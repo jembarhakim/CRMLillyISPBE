@@ -587,3 +587,58 @@ func TestDispatchNOCDownAlertHonorsCooldownAndRunsAsync(t *testing.T) {
 		t.Fatalf("unexpected logs AlertSent flags: %+v", repo.logs)
 	}
 }
+
+func TestNormalizeMapName(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"   ", ""},
+		{"[Device.NetMaps]", ""},
+		{"%map", ""},
+		{"MLG-PoP_SDYU", "MLG-PoP_SDYU"},
+		{"  MLG-PoP_SDYU , Backup-Map ; Other ", "MLG-PoP_SDYU"},
+		{"[Device.NetMaps], Site-Barat", "Site-Barat"},
+	}
+	for _, tc := range cases {
+		if got := normalizeMapName(tc.in); got != tc.want {
+			t.Fatalf("normalizeMapName(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestReceiveStatusNormalizesAndBroadcastsMapName(t *testing.T) {
+	repo := &fakeStatusRepository{}
+	broadcaster := &fakeStatusBroadcaster{}
+	svc := NewService(repo, broadcaster)
+
+	err := svc.ReceiveStatus(DeviceStatus{
+		DeviceName: "ONT-Test",
+		IPAddress:  "10.5.10.214",
+		Status:     "up",
+		MapName:    " Site-Timur , Cadangan ",
+	})
+	if err != nil {
+		t.Fatalf("ReceiveStatus failed: %v", err)
+	}
+	if repo.status.MapName != "Site-Timur" || broadcaster.status.MapName != "Site-Timur" {
+		t.Fatalf("expected MapName=Site-Timur in repo & broadcast, got repo=%q broadcast=%q",
+			repo.status.MapName, broadcaster.status.MapName)
+	}
+}
+
+func TestRouterOSMaxPingDevicesEnv(t *testing.T) {
+	t.Setenv("DUDE_ROUTEROS_PING_MAX_DEVICES", "")
+	if got := routerOSMaxPingDevices(); got != defaultRouterOSMaxPingDevices {
+		t.Fatalf("expected default %d, got %d", defaultRouterOSMaxPingDevices, got)
+	}
+	t.Setenv("DUDE_ROUTEROS_PING_MAX_DEVICES", "0")
+	if got := routerOSMaxPingDevices(); got != 0 {
+		t.Fatalf("expected 0, got %d", got)
+	}
+	t.Setenv("DUDE_ROUTEROS_PING_MAX_DEVICES", "500")
+	if got := routerOSMaxPingDevices(); got != 500 {
+		t.Fatalf("expected 500, got %d", got)
+	}
+}

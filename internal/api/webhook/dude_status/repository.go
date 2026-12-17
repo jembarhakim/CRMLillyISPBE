@@ -45,6 +45,7 @@ func (r *gormStatusRepository) Upsert(status DeviceStatus) error {
 	device := entities.DudeDeviceStatus{
 		Name:      status.DeviceName,
 		IPAddress: status.IPAddress,
+		MapName:   status.MapName,
 		Status:    status.Status,
 		LastSeen:  now,
 	}
@@ -53,6 +54,12 @@ func (r *gormStatusRepository) Upsert(status DeviceStatus) error {
 	}
 
 	updates := clause.AssignmentColumns([]string{"name", "last_seen"})
+	if status.MapName != "" {
+		updates = append(updates, clause.Assignment{
+			Column: clause.Column{Name: "map_name"},
+			Value:  status.MapName,
+		})
+	}
 	if isDownStatus(status.Status) {
 		updates = append(updates, clause.Assignment{
 			Column: clause.Column{Name: "last_down_at"},
@@ -113,7 +120,7 @@ func (r *gormStatusRepository) SyncDeviceNames(namesByIP map[string]string) (int
 	updated := 0
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		var devices []entities.DudeDeviceStatus
-		if err := tx.Where("map_name <> ''").Find(&devices).Error; err != nil {
+		if err := tx.Find(&devices).Error; err != nil {
 			return err
 		}
 		for i := range devices {
