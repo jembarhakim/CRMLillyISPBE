@@ -202,6 +202,32 @@ func (s *Service) ListDevices() ([]entities.DudeDeviceStatus, error) {
 	return s.repository.List()
 }
 
+func (s *Service) ListDownDevices(mapName string) ([]entities.DudeDeviceStatus, error) {
+	if repo, ok := s.repository.(DownDeviceRepository); ok {
+		return repo.ListDownByMap(mapName)
+	}
+	all, err := s.repository.List()
+	if err != nil {
+		return nil, err
+	}
+	trimmed := strings.TrimSpace(mapName)
+	out := make([]entities.DudeDeviceStatus, 0)
+	for _, dev := range all {
+		if !isDownStatus(dev.Status) {
+			continue
+		}
+		if trimmed != "" && !strings.EqualFold(trimmed, "all") {
+			if trimmed == "__unmapped__" && strings.TrimSpace(dev.MapName) != "" {
+				continue
+			} else if trimmed != "__unmapped__" && dev.MapName != trimmed {
+				continue
+			}
+		}
+		out = append(out, dev)
+	}
+	return out, nil
+}
+
 func (s *Service) DeleteMap(mapName string) (int64, error) {
 	mapName = strings.TrimSpace(mapName)
 	if mapName == "" {

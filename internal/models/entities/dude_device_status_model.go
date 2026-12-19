@@ -14,6 +14,7 @@ type DudeDeviceStatus struct {
 	IPAddress   string     `json:"ip_address" gorm:"type:varchar(45);not null;uniqueIndex"`
 	MapName     string     `json:"map_name" gorm:"type:varchar(255);index"`
 	Status      string     `json:"status" gorm:"type:varchar(100);not null"`
+	CustomerID  *string    `json:"customer_id,omitempty" gorm:"column:customer_id;type:varchar(191);index"`
 	UserName    string     `json:"user_name" gorm:"type:varchar(255)"`
 	UserPhone   string     `json:"user_phone" gorm:"type:varchar(100)"`
 	Address     string     `json:"address" gorm:"type:text"`

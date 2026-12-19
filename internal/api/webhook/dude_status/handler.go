@@ -209,3 +209,11 @@ func (h *Handler) ListStatusLogs(c *fiber.Ctx) error {
 	}
 	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Device status logs retrieved", logs)
 }
+
+func (h *Handler) ListDownDevices(c *fiber.Ctx) error {
+	devices, err := h.service.ListDownDevices(c.Query("map_name"))
+	if err != nil {
+		return helpers.ResponseUtils(c, fiber.StatusInternalServerError, false, "Failed to load down devices", nil)
+	}
+	return helpers.ResponseUtils(c, fiber.StatusOK, true, "Down devices retrieved", devices)
+}

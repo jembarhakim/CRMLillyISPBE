@@ -642,3 +642,39 @@ func TestRouterOSMaxPingDevicesEnv(t *testing.T) {
 		t.Fatalf("expected 500, got %d", got)
 	}
 }
+
+func TestListDownDevicesFiltersByMap(t *testing.T) {
+	repo := &fakeStatusRepository{
+		devices: []entities.DudeDeviceStatus{
+			{ID: "1", Name: "R1", IPAddress: "10.0.0.1", MapName: "Map-A", Status: "down"},
+			{ID: "2", Name: "R2", IPAddress: "10.0.0.2", MapName: "Map-A", Status: "up"},
+			{ID: "3", Name: "R3", IPAddress: "10.0.0.3", MapName: "Map-B", Status: "offline"},
+			{ID: "4", Name: "R4", IPAddress: "10.0.0.4", MapName: "", Status: "down"},
+		},
+	}
+	svc := NewService(repo, &fakeStatusBroadcaster{})
+
+	allDown, err := svc.ListDownDevices("")
+	if err != nil {
+		t.Fatalf("ListDownDevices('') error = %v", err)
+	}
+	if len(allDown) != 3 {
+		t.Fatalf("expected 3 down devices, got %d", len(allDown))
+	}
+
+	mapADown, err := svc.ListDownDevices("Map-A")
+	if err != nil {
+		t.Fatalf("ListDownDevices('Map-A') error = %v", err)
+	}
+	if len(mapADown) != 1 || mapADown[0].ID != "1" {
+		t.Fatalf("expected device 1 for Map-A, got %+v", mapADown)
+	}
+
+	unmappedDown, err := svc.ListDownDevices("__unmapped__")
+	if err != nil {
+		t.Fatalf("ListDownDevices('__unmapped__') error = %v", err)
+	}
+	if len(unmappedDown) != 1 || unmappedDown[0].ID != "4" {
+		t.Fatalf("expected device 4 for __unmapped__, got %+v", unmappedDown)
+	}
+}

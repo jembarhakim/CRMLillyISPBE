@@ -6,6 +6,7 @@ import (
 
 	"skripsi-be/internal/models/entities"
 
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -24,6 +25,10 @@ type StatusLogRepository interface {
 	GetByIP(ipAddress string) (*entities.DudeDeviceStatus, error)
 	AppendStatusLog(entry entities.DeviceStatusLog) error
 	ListStatusLogs(ipAddress string, limit int) ([]entities.DeviceStatusLog, error)
+}
+
+type DownDeviceRepository interface {
+	ListDownByMap(mapName string) ([]entities.DudeDeviceStatus, error)
 }
 
 type ImportResult struct {
@@ -215,28 +220,138 @@ func lastDownAtForImport(status, previousStatus string, previousLastDownAt *time
 
 func (r *gormStatusRepository) UpdateDetails(id string, details UpdateDeviceDetailsRequest) (entities.DudeDeviceStatus, error) {
 	var device entities.DudeDeviceStatus
-	if err := r.db.First(&device, "id = ?", id).Error; err != nil {
-		return device, err
-	}
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.First(&device, "id = ?", id).Error; err != nil {
+			return err
+		}
 
-	updates := map[string]interface{}{
-		"user_name":  details.UserName,
-		"user_phone": details.UserPhone,
-		"address":    details.Address,
-		"notes":      details.Notes,
-		"latitude":   details.Latitude,
-		"longitude":  details.Longitude,
-	}
-	if details.DisplayName != nil {
-		updates["display_name"] = *details.DisplayName
-	}
-	err := r.db.Model(&device).Updates(updates).Error
-	if err != nil {
-		return device, err
-	}
+		updates := map[string]interface{}{
+			"user_name":  details.UserName,
+			"user_phone": details.UserPhone,
+			"address":    details.Address,
+			"notes":      details.Notes,
+			"latitude":   details.Latitude,
+			"longitude":  details.Longitude,
+		}
+		if details.DisplayName != nil {
+			updates["display_name"] = *details.DisplayName
+		}
 
-	err = r.db.First(&device, "id = ?", id).Error
+		syncToCustomer := details.SyncToCustomer == nil || *details.SyncToCustomer
+		if details.CustomerID != nil {
+			cid := strings.TrimSpace(*details.CustomerID)
+			if cid == "" {
+				updates["customer_id"] = nil
+			} else {
+				var existing entities.Customer
+				if err := tx.Where("id = ? AND deleted_at IS NULL", cid).First(&existing).Error; err != nil {
+					return err
+				}
+				updates["customer_id"] = existing.ID
+			}
+		} else if syncToCustomer && strings.TrimSpace(details.UserName) != "" {
+			customerID, err := syncCustomerFromDudeDevice(tx, &device, details)
+			if err != nil {
+				return err
+			}
+			if customerID != "" {
+				updates["customer_id"] = customerID
+			}
+		}
+
+		if err := tx.Model(&device).Updates(updates).Error; err != nil {
+			return err
+		}
+		return tx.First(&device, "id = ?", id).Error
+	})
 	return device, err
+}
+
+func syncCustomerFromDudeDevice(tx *gorm.DB, device *entities.DudeDeviceStatus, details UpdateDeviceDetailsRequest) (string, error) {
+	if device.CustomerID != nil && strings.TrimSpace(*device.CustomerID) != "" {
+		var existing entities.Customer
+		if err := tx.Where("id = ? AND deleted_at IS NULL", *device.CustomerID).First(&existing).Error; err == nil {
+			custUpdates := map[string]interface{}{
+				"name":    details.UserName,
+				"phone":   details.UserPhone,
+				"address": details.Address,
+			}
+			if details.Latitude != nil && details.Longitude != nil {
+				custUpdates["latitude"] = *details.Latitude
+				custUpdates["longitude"] = *details.Longitude
+			}
+			if details.AreaID != nil && strings.TrimSpace(*details.AreaID) != "" {
+				custUpdates["area_id"] = strings.TrimSpace(*details.AreaID)
+			}
+			if err := tx.Model(&existing).Updates(custUpdates).Error; err != nil {
+				return "", err
+			}
+			return existing.ID, nil
+		}
+	}
+
+	var matched entities.Customer
+	if phone := strings.TrimSpace(details.UserPhone); phone != "" {
+		if err := tx.Where("phone = ? AND deleted_at IS NULL", phone).First(&matched).Error; err == nil {
+			return matched.ID, nil
+		}
+	}
+	if err := tx.Where("LOWER(TRIM(name)) = LOWER(?) AND deleted_at IS NULL", strings.TrimSpace(details.UserName)).First(&matched).Error; err == nil {
+		return matched.ID, nil
+	}
+
+	areaID := ""
+	if details.AreaID != nil {
+		areaID = strings.TrimSpace(*details.AreaID)
+	}
+	if areaID == "" {
+		_ = tx.Table("areas").Select("id").Limit(1).Scan(&areaID).Error
+	}
+
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte("lillynet"), bcrypt.DefaultCost)
+	if err != nil {
+		return "", err
+	}
+
+	cust := entities.Customer{
+		Name:               strings.TrimSpace(details.UserName),
+		Phone:              strings.TrimSpace(details.UserPhone),
+		Address:            strings.TrimSpace(details.Address),
+		AreaID:             areaID,
+		Password:           string(hashedPassword),
+		MustChangePassword: true,
+		IsInternet:         "yes",
+		IsCollaborator:     "no",
+	}
+	if details.Latitude != nil {
+		cust.Latitude = *details.Latitude
+	}
+	if details.Longitude != nil {
+		cust.Longitude = *details.Longitude
+	}
+
+	omits := []string{"SalesRepresentativeID", "CompanyID"}
+	if areaID == "" {
+		omits = append(omits, "AreaID")
+	}
+	if err := tx.Omit(omits...).Create(&cust).Error; err != nil {
+		return "", err
+	}
+	return cust.ID, nil
+}
+
+func (r *gormStatusRepository) ListDownByMap(mapName string) ([]entities.DudeDeviceStatus, error) {
+	var devices []entities.DudeDeviceStatus
+	q := r.db.Where("LOWER(status) IN ?", []string{"down", "offline"})
+	if trimmed := strings.TrimSpace(mapName); trimmed != "" && !strings.EqualFold(trimmed, "all") {
+		if trimmed == "__unmapped__" {
+			q = q.Where("COALESCE(TRIM(map_name), '') = ''")
+		} else {
+			q = q.Where("map_name = ?", trimmed)
+		}
+	}
+	err := q.Order("COALESCE(last_down_at, last_seen) DESC, name ASC").Find(&devices).Error
+	return devices, err
 }
 
 func (r *gormStatusRepository) GetByIP(ipAddress string) (*entities.DudeDeviceStatus, error) {
