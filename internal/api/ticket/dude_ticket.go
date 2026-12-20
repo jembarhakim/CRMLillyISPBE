@@ -220,6 +220,7 @@ func resolveOrCreateCustomerForDudeDevice(db *gorm.DB, device *entities.DudeDevi
 		Phone:              strings.TrimSpace(device.UserPhone),
 		Address:            strings.TrimSpace(device.Address),
 		AreaID:             areaID,
+		ServiceRequestDate: time.Now().Format("2006-01-02"),
 		Password:           string(hashedPassword),
 		MustChangePassword: true,
 		IsInternet:         "yes",
